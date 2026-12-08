@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
+import com.example.weather.data.model.PrecipitationSource
+import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
@@ -80,12 +82,14 @@ import com.example.weather.data.model.effectiveMaxProbability
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.forecastZoneId
+import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.nextExpectedPrecipitation
+import com.example.weather.data.model.outlook
 import com.example.weather.data.model.radarObservationStatus
 import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.shortName
@@ -348,6 +352,9 @@ private fun HeaderButton(onClick: () -> Unit, enabled: Boolean = true, content: 
 private fun RedesignHero(snapshot: WeatherSnapshot) {
     val radar = snapshot.freshRadarPrecipitation()
     val nextRain = snapshot.nextExpectedPrecipitation(maxHours = 24)
+    val nowcastDry = snapshot.freshRadarNowcast()
+        ?.outlook(System.currentTimeMillis())
+        ?.let { it.firstRain == null } == true
     val code = snapshot.effectiveCurrentWeatherCode()
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -423,10 +430,22 @@ private fun RedesignHero(snapshot: WeatherSnapshot) {
                     background = RedesignSoftPurple,
                     icon = "☂",
                     iconColor = RedesignPurple,
-                    title = if (nextRain == null) "24時間以内に雨量予報なし" else "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性",
-                    detail = if (nextRain == null) "急な変化は雨雲レーダーで確認" else buildString {
-                        nextRain.probability?.let { append("降水確率 $it% / ") }
-                        append("降水量 ${formatNumber(nextRain.amountMm)}mm")
+                    title = when {
+                        nextRain == null -> "24時間以内に雨量予報なし"
+                        nextRain.source == PrecipitationSource.NOWCAST ->
+                            "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
+                        else -> "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性"
+                    },
+                    detail = when {
+                        nextRain?.source == PrecipitationSource.NOWCAST ->
+                            "気象庁ナウキャスト予測 ・ ${formatNumber(nextRain.amountMm)}mm/h以上"
+                        nextRain != null -> buildString {
+                            nextRain.probability?.let { append("降水確率 $it% / ") }
+                            append("降水量 ${formatNumber(nextRain.amountMm)}mm（予報モデル）")
+                            if (nowcastDry) append("\n1時間先までは気象庁ナウキャストで雨なし")
+                        }
+                        nowcastDry -> "1時間先まで気象庁ナウキャストでも雨なし"
+                        else -> "急な変化は雨雲レーダーで確認"
                     },
                 )
             }
@@ -685,6 +704,13 @@ private fun RedesignSources(snapshot: WeatherSnapshot) {
             Text("データについて", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             SourceRow("◉", "現在の雨", snapshot.radarObservationStatus().removePrefix("現在降雨: "))
             SourceRow("°", "現在の気温", temperatureSourceDetail(snapshot))
+            if (snapshot.location.isInJapan()) {
+                SourceRow(
+                    "≫",
+                    "1時間以内の雨",
+                    if (snapshot.freshRadarNowcast() != null) "気象庁 高解像度降水ナウキャスト（5分ごと）" else "ナウキャスト取得失敗・予報モデルで判断",
+                )
+            }
             SourceRow("▦", "予報", snapshot.forecastSource)
             if (snapshot.location.isInJapan()) SourceRow("▣", "地図", "© OpenStreetMap contributors / 雨雲: 気象庁")
             SourceRow("↻", "最終更新", Instant.ofEpochMilli(snapshot.updatedAtMillis).atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("M/d H:mm")))
@@ -837,7 +863,7 @@ private fun temperatureSourceDetail(snapshot: WeatherSnapshot): String {
     val distance = source.distanceKm?.let { " ・ ${formatNumber(it)}km先" }.orEmpty()
     return when (source.kind) {
         CurrentTemperatureKind.OBSERVATION -> "${temperatureSourceText(snapshot)}$distance"
-        CurrentTemperatureKind.MODEL_ESTIMATE -> "${source.provider}（観測所なし・推定値）"
+        CurrentTemperatureKind.MODEL_ESTIMATE -> "${source.provider}（10km以内・標高差100m以内の観測所なし・推定値）"
     }
 }
 

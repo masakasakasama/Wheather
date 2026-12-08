@@ -36,6 +36,7 @@ import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.maxPrecipitationProbabilityFromNow
 import com.example.weather.data.model.nextExpectedPrecipitation
+import com.example.weather.data.model.PrecipitationSource
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -205,6 +206,9 @@ fun expectedPrecipitationText(snapshot: WeatherSnapshot, expected: ExpectedPreci
         return expected.radarPrecipitation?.let { radar ->
             "現在、${radar.intensityLabel()}（レーダー ${radar.intensityLowerBoundMmPerHour.oneDecimal()}mm/h以上）"
         } ?: "現在、雨が降っています（直近${expected.periodMinutes}分 ${expected.amountMm.legacyMmText()}）"
+    }
+    if (expected.source == PrecipitationSource.NOWCAST) {
+        return "${formatDateMinuteLabel(expected.time)}ごろから雨の見込み（気象庁ナウキャスト ${expected.amountMm.oneDecimal()}mm/h以上）"
     }
     val date = expected.time.take(10)
     val dailyTotal = snapshot.daily.firstOrNull { it.date == date }.effectivePrecipitationSum(snapshot.hourly.forDate(date))

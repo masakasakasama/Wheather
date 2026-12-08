@@ -60,7 +60,9 @@ class WeatherRepository(
                 }
                 val observation = async {
                     if (useJmaServices) {
-                        runCatching { amedasClient.latestTemperature(location) }.getOrNull()
+                        runCatching {
+                            amedasClient.latestTemperature(location) { forecast.await().locationElevationM }
+                        }.getOrNull()
                     } else {
                         null
                     }
@@ -71,6 +73,13 @@ class WeatherRepository(
                 val radar = async {
                     if (useJmaServices) {
                         runCatching { radarClient.latestPrecipitation(location) }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+                val nowcast = async {
+                    if (useJmaServices) {
+                        runCatching { radarClient.latestNowcast(location) }.getOrNull()
                     } else {
                         null
                     }
@@ -86,6 +95,7 @@ class WeatherRepository(
                     snapshot = consensus.snapshot.copy(
                         airQuality = airQuality.await(),
                         radarPrecipitation = radar.await(),
+                        radarNowcast = nowcast.await(),
                     ),
                 )
             }

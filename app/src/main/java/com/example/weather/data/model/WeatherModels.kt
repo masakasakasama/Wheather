@@ -83,6 +83,9 @@ data class WeatherSnapshot(
     val timezone: String = "Asia/Tokyo",
     val airQuality: AirQuality? = null,
     val radarPrecipitation: RadarPrecipitation? = null,
+    val radarNowcast: RadarNowcast? = null,
+    /** Model terrain height of the forecast grid point (Open-Meteo `elevation`), metres. */
+    val locationElevationM: Double? = null,
     val currentTemperatureSource: CurrentTemperatureSource = CurrentTemperatureSource(),
     val temperatureForecast: TemperatureForecastMetadata = TemperatureForecastMetadata(),
 )
@@ -178,6 +181,7 @@ data class OpenMeteoResponse(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val timezone: String? = null,
+    val elevation: Double? = null,
     val current: OpenMeteoCurrent? = null,
     @SerialName("minutely_15") val minutely15: OpenMeteoMinutely15? = null,
     val hourly: OpenMeteoHourly? = null,

@@ -3,6 +3,8 @@ package com.example.weather.data.api
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.weather.data.model.RadarFrame
+import com.example.weather.data.model.RadarNowcast
+import com.example.weather.data.model.RadarNowcastStep
 import com.example.weather.data.model.RadarPixelSample
 import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.RadarTargetTime
@@ -13,6 +15,9 @@ import com.example.weather.data.model.radarTilePosition
 import com.example.weather.data.model.representativeRadarIntensity
 import com.example.weather.data.model.toRadarEpochMillis
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -25,23 +30,62 @@ class JmaRadarClient(
     private val json: Json,
 ) {
     suspend fun latestFrame(): RadarFrame = withContext(Dispatchers.IO) {
+        val latest = targetTimes(OBSERVATION_TARGET_TIMES_URL)
+            .preferHighResolution()
+            .maxByOrNull { it.validtime }
+            ?: throw IOException("JMA radar target time is empty")
+        frameOf(latest.basetime, latest.validtime)
+    }
+
+    /**
+     * Forecast frames (5-minute steps up to +60 min) issued from the latest observation.
+     * Returns null rather than guessing when the forecast list cannot be read.
+     */
+    suspend fun latestNowcast(location: WeatherLocation): RadarNowcast? = withContext(Dispatchers.IO) {
+        if (!location.isInJapan()) return@withContext null
+        val forecastTimes = targetTimes(FORECAST_TARGET_TIMES_URL).preferHighResolution()
+        val baseTime = forecastTimes.maxOfOrNull { it.basetime } ?: return@withContext null
+        val frames = forecastTimes
+            .filter { it.basetime == baseTime && it.validtime > baseTime }
+            .distinctBy { it.validtime }
+            .sortedBy { it.validtime }
+            .take(MAX_NOWCAST_STEPS)
+        if (frames.isEmpty()) return@withContext null
+        val steps = coroutineScope {
+            frames.map { target ->
+                async {
+                    val frame = frameOf(target.basetime, target.validtime)
+                    RadarNowcastStep(
+                        validAtMillis = target.validtime.toRadarEpochMillis(),
+                        intensityLowerBoundMmPerHour = runCatching {
+                            NOWCAST_ZOOMS.firstNotNullOfOrNull { zoom ->
+                                representativeIntensityAtZoom(frame, location, zoom)
+                            }
+                        }.getOrNull(),
+                    )
+                }
+            }.awaitAll()
+        }
+        RadarNowcast(baseTimeMillis = baseTime.toRadarEpochMillis(), steps = steps)
+    }
+
+    private fun targetTimes(url: String): List<RadarTargetTime> {
         val request = Request.Builder()
-            .url("https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json")
+            .url(url)
             .header("User-Agent", "PersonalWeather/1.0")
             .build()
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("JMA radar target time request failed")
             val body = response.body?.string().orEmpty()
-            val latest = json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
-                .firstOrNull()
-                ?: throw IOException("JMA radar target time is empty")
-            RadarFrame(
-                baseTime = latest.basetime,
-                validTime = latest.validtime,
-                tileTemplate = "https://www.jma.go.jp/bosai/jmatile/data/nowc/${latest.basetime}/none/${latest.validtime}/surf/hrpns/{z}/{x}/{y}.png",
-            )
+            return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
         }
     }
+
+    private fun frameOf(baseTime: String, validTime: String) = RadarFrame(
+        baseTime = baseTime,
+        validTime = validTime,
+        tileTemplate = "https://www.jma.go.jp/bosai/jmatile/data/nowc/$baseTime/none/$validTime/surf/hrpns/{z}/{x}/{y}.png",
+    )
 
     /** Bitmap for on-screen display (premultiplied, drawable on a Canvas). */
     suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, DisplayDecodeOptions())
@@ -127,6 +171,16 @@ class JmaRadarClient(
         }
     }
 }
+
+private const val OBSERVATION_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json"
+private const val FORECAST_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json"
+private const val HRPNS = "hrpns"
+private val NOWCAST_ZOOMS = listOf(10, 8)
+private const val MAX_NOWCAST_STEPS = 12
+
+/** Entries tagged with the high-resolution nowcast element; all entries if none are tagged. */
+private fun List<RadarTargetTime>.preferHighResolution(): List<RadarTargetTime> =
+    filter { HRPNS in it.elements }.ifEmpty { this }
 
 @Suppress("FunctionName")
 private fun DisplayDecodeOptions() = BitmapFactory.Options().apply {

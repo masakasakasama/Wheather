@@ -32,7 +32,14 @@ class JmaAmedasClient(
     @Volatile
     private var stationCache: Map<String, AmedasStation>? = null
 
-    suspend fun latestTemperature(location: WeatherLocation): TemperatureObservation? = withContext(Dispatchers.IO) {
+    /**
+     * @param locationElevationM terrain height of the location in metres. It is requested
+     * lazily so the AMeDAS downloads can run in parallel with the forecast that supplies it.
+     */
+    suspend fun latestTemperature(
+        location: WeatherLocation,
+        locationElevationM: suspend () -> Double? = { null },
+    ): TemperatureObservation? = withContext(Dispatchers.IO) {
         if (!location.isInJapan()) return@withContext null
 
         val latestText = getText(LATEST_TIME_URL).trim()
@@ -51,6 +58,7 @@ class JmaAmedasClient(
             stations = stations,
             observations = observations,
             observedAtMillis = observedAtMillis,
+            locationElevationM = locationElevationM(),
         )
     }
 
@@ -59,6 +67,7 @@ class JmaAmedasClient(
         stations: Map<String, AmedasStation>,
         observations: Map<String, AmedasObservationValue>,
         observedAtMillis: Long,
+        locationElevationM: Double? = null,
     ): TemperatureObservation? {
         return observations.mapNotNull { (stationId, value) ->
             val temperatureValues = value.temp ?: return@mapNotNull null
@@ -70,6 +79,13 @@ class JmaAmedasClient(
             val longitude = station.lon.toCoordinate() ?: return@mapNotNull null
             val distanceKm = haversineKm(location.latitude, location.longitude, latitude, longitude)
             if (distanceKm > MAX_STATION_DISTANCE_KM) return@mapNotNull null
+            // Temperature drops ~0.6°C per 100 m: a nearby station on a hill or in a valley
+            // is not "the temperature here". Unknown heights fall back to distance only.
+            if (locationElevationM != null && station.alt != null &&
+                kotlin.math.abs(station.alt - locationElevationM) > MAX_ELEVATION_DIFFERENCE_M
+            ) {
+                return@mapNotNull null
+            }
             TemperatureObservation(
                 temperatureC = temperature,
                 stationId = stationId,
@@ -100,7 +116,12 @@ class JmaAmedasClient(
     }
 
     companion object {
-        internal const val MAX_STATION_DISTANCE_KM = 30.0
+        /**
+         * Beyond this a station no longer represents the location (coast vs. inland, urban
+         * heat island); the app then shows a labelled model estimate instead.
+         */
+        internal const val MAX_STATION_DISTANCE_KM = 10.0
+        internal const val MAX_ELEVATION_DIFFERENCE_M = 100.0
         internal const val MAX_OBSERVATION_AGE_MILLIS = 20 * 60 * 1000L
         private const val MAX_CLOCK_SKEW_MILLIS = 5 * 60 * 1000L
         private const val NORMAL_QUALITY_CODE = 0
