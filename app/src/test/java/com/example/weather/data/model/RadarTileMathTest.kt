@@ -20,7 +20,7 @@ class RadarTileMathTest {
     @Test
     fun subTilePositionIsNotTheTileCentre() {
         // Regression: the radar preview used to draw the pin in the middle of the tile,
-        // which at zoom 8 put "Tokyo" roughly 60 km north, near Oyama/Utsunomiya.
+        // which (combined with a squashed 3x3 grid) put "Tokyo" ~110 km north, near Utsunomiya.
         val position = radarTilePosition(35.6895, 139.6917, 8)
         val offCentreX = kotlin.math.abs(position.fractionX - 0.5)
         val offCentreY = kotlin.math.abs(position.fractionY - 0.5)
