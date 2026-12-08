@@ -18,13 +18,17 @@ import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PrecipitationPolicy
 import com.example.weather.data.model.PrecipitationState
+import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.displayLabel
 import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.forecastZoneId
+import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isRaining
+import com.example.weather.data.model.outlook
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -71,6 +75,26 @@ class WeatherNotificationCenter(
         }
 
         val amountThreshold = settings.rainAmountThresholdMm.coerceAtLeast(0.1)
+
+        // Radar nowcast: the most reliable "rain within the hour" signal in Japan.
+        val nowcastRain = snapshot.freshRadarNowcast()?.outlook(System.currentTimeMillis())?.firstRain
+        val nowcastIntensity = nowcastRain?.intensityLowerBoundMmPerHour
+        if (nowcastRain != null && nowcastIntensity != null && nowcastIntensity >= amountThreshold) {
+            // One alert per 30-minute window; the onset estimate shifts every 5-minute refresh.
+            val signature = "${snapshot.location.forecastAreaKey()}:nowcast:${nowcastRain.validAtMillis / (30 * 60 * 1000L)}"
+            if (!shouldNotify("rain_signature", signature)) return
+            val time = Instant.ofEpochMilli(nowcastRain.validAtMillis)
+                .atZone(snapshot.forecastZoneId())
+                .format(DateTimeFormatter.ofPattern("H:mm"))
+            show(
+                id = NOTIFICATION_RAIN,
+                title = "${time}ごろ雨が降り出す見込み",
+                text = "${snapshot.location.name.substringBefore(" (")} ${RadarPrecipitation(nowcastIntensity, 0L).intensityLabel()}" +
+                    "（気象庁ナウキャスト ${"%.1f".format(nowcastIntensity)}mm/h以上）",
+            )
+            return
+        }
+
         val rainHour = snapshot.hourly.nextNotificationHours(settings.rainLookAheadHours, snapshot).firstOrNull { hour ->
             val assessment = PrecipitationPolicy.assess(
                 probabilityPercent = hour.precipitationProbability,

@@ -314,6 +314,7 @@ class OpenMeteoClient(
         }
         return WeatherSnapshot(
             location = location,
+            locationElevationM = elevation,
             current = CurrentWeather(
                 temperatureC = current?.temperature,
                 apparentTemperatureC = current?.apparentTemperature,

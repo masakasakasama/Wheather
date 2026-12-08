@@ -58,6 +58,60 @@ class JmaAmedasClientTest {
     }
 
     @Test
+    fun rejectsStationsBeyondTenKilometres() {
+        // ~13 km north-east of Tokyo Station: used to be accepted with the old 30 km limit.
+        val stations = mapOf("edge" to station("13km先", 35, 47.0, 139, 50.0))
+        val observations = mapOf("edge" to AmedasObservationValue(temp = listOf(20.0, 0.0)))
+
+        val result = client.selectNearestTemperature(
+            WeatherLocation("東京駅", 35.6812, 139.7671),
+            stations,
+            observations,
+            observedAtMillis = 1L,
+        )
+
+        assertNull(result)
+    }
+
+    @Test
+    fun skipsNearbyStationWithLargeElevationDifference() {
+        val stations = mapOf(
+            "hill" to station("山の上", 35, 41.0, 139, 46.0, alt = 420.0),
+            "flat" to station("平地", 35, 42.5, 139, 47.5, alt = 30.0),
+        )
+        val observations = mapOf(
+            "hill" to AmedasObservationValue(temp = listOf(17.0, 0.0)),
+            "flat" to AmedasObservationValue(temp = listOf(20.0, 0.0)),
+        )
+
+        val result = client.selectNearestTemperature(
+            WeatherLocation("現在地", 35.6812, 139.7671),
+            stations,
+            observations,
+            observedAtMillis = 1L,
+            locationElevationM = 20.0,
+        )
+
+        assertEquals("flat", result?.stationId)
+    }
+
+    @Test
+    fun unknownElevationFallsBackToDistanceOnly() {
+        val stations = mapOf("hill" to station("山の上", 35, 41.0, 139, 46.0, alt = 420.0))
+        val observations = mapOf("hill" to AmedasObservationValue(temp = listOf(17.0, 0.0)))
+
+        val result = client.selectNearestTemperature(
+            WeatherLocation("現在地", 35.6812, 139.7671),
+            stations,
+            observations,
+            observedAtMillis = 1L,
+            locationElevationM = null,
+        )
+
+        assertEquals("hill", result?.stationId)
+    }
+
+    @Test
     fun overseasLocationDoesNotRequestJmaObservations() = runBlocking {
         val result = client.latestTemperature(
             WeatherLocation("釜山", 35.1796, 129.0756, countryCode = "KR"),
@@ -66,12 +120,19 @@ class JmaAmedasClientTest {
         assertNull(result)
     }
 
-    private fun station(name: String, latDegree: Int, latMinute: Double, lonDegree: Int, lonMinute: Double) =
-        AmedasStation(
-            lat = listOf(latDegree.toDouble(), latMinute),
-            lon = listOf(lonDegree.toDouble(), lonMinute),
-            name = name,
-        )
+    private fun station(
+        name: String,
+        latDegree: Int,
+        latMinute: Double,
+        lonDegree: Int,
+        lonMinute: Double,
+        alt: Double? = null,
+    ) = AmedasStation(
+        lat = listOf(latDegree.toDouble(), latMinute),
+        lon = listOf(lonDegree.toDouble(), lonMinute),
+        alt = alt,
+        name = name,
+    )
 
     private fun noNetworkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { throw AssertionError("Overseas location must not call JMA AMeDAS") }
