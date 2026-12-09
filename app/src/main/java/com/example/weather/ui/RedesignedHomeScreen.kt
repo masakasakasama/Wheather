@@ -3,35 +3,38 @@ package com.example.weather.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -58,27 +61,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
-import com.example.weather.data.model.PrecipitationSource
-import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.NotificationSettings
+import com.example.weather.data.model.PrecipitationSource
+import com.example.weather.data.model.RadarNowcast
+import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.appliesTo
 import com.example.weather.data.model.effectiveCurrentWeatherCode
 import com.example.weather.data.model.effectiveCurrentWeatherLabel
-import com.example.weather.data.model.effectiveMaxProbability
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.forecastZoneId
@@ -86,6 +96,7 @@ import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.intensityLabel
+import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.nextExpectedPrecipitation
@@ -106,15 +117,16 @@ private val RedesignBlue = Color(0xFF5BA2FF)
 private val RedesignText = Color(0xFFF2F7FC)
 private val RedesignMuted = Color(0xFF9BAFC2)
 private val RedesignCard = Color(0xFF121A24)
+private val RedesignChip = Color(0xFF1A2737)
 private val RedesignSoftBlue = Color(0xFF17283B)
-private val RedesignSoftGreen = Color(0xFF142A22)
 private val RedesignGreen = Color(0xFF55D58A)
-private val RedesignSoftPurple = Color(0xFF211C37)
 private val RedesignPurple = Color(0xFFA99BFF)
 private val RedesignRed = Color(0xFFFF7D70)
+private val RedesignWarm = Color(0xFFFFB86B)
 private val RedesignLow = Color(0xFF8FB5FF)
-private val RedesignSoftGray = Color(0xFF1E2833)
 private val RedesignGray = Color(0xFFB4C2D0)
+private val RedesignTrack = Color(0xFF223042)
+private val RedesignDivider = Color(0xFF1F2B3A)
 
 @Composable
 fun RedesignedHomeScreen(
@@ -144,8 +156,8 @@ fun RedesignedHomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 26.dp + navigationBottom),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             RedesignHeader(
@@ -200,13 +212,13 @@ fun RedesignedHomeScreen(
                     }
                 }
 
-            item { RedesignHero(snapshot) }
-            if (snapshot.location.isInJapan()) item { RedesignRadarPreview(snapshot) }
-            item { RedesignHourly(snapshot) }
-            item { RedesignTodayTomorrow(snapshot) { selectedDay = it } }
-            item { RedesignExtendedForecast(snapshot) { selectedDay = it } }
-            item { RedesignMetrics(snapshot) }
-            item { RedesignSources(snapshot) }
+            item { HeroSection(snapshot) }
+            if (snapshot.location.isInJapan()) item { RadarSection(snapshot) }
+            item { HourlySection(snapshot) }
+            item { TodayTomorrowSection(snapshot) { selectedDay = it } }
+            item { TwoWeekSection(snapshot) { selectedDay = it } }
+            item { MetricsSection(snapshot) }
+            item { SourcesSection(snapshot) }
         }
     }
 
@@ -272,58 +284,67 @@ private fun RedesignHeader(
     onLocations: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(RedesignSoftBlue),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.LocationOn, null, tint = RedesignBlue, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.selectedLocation.isDeviceLocation()) {
+                        Icon(Icons.Outlined.MyLocation, null, tint = RedesignBlue, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                    }
                     Text(
                         state.selectedLocation.shortName(),
                         color = RedesignText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 24.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text("更新 ${freshnessText(state.snapshot?.updatedAtMillis)}", color = RedesignMuted, fontSize = 11.sp)
                 }
+                Text(
+                    if (state.isRefreshing) "更新中…" else "更新 ${freshnessText(state.snapshot?.updatedAtMillis)}",
+                    color = RedesignMuted,
+                    fontSize = 12.sp,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地") }
-                HeaderButton(onRefresh, enabled = !state.isRefreshing) {
-                    if (state.isRefreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Outlined.Refresh, "更新")
-                }
-                HeaderButton(onSettings) { Icon(Icons.Outlined.Settings, "設定") }
-                HeaderButton(onLocations) { Icon(Icons.Outlined.Add, "地点") }
+            HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え") }
+            HeaderButton(onRefresh, enabled = !state.isRefreshing) {
+                if (state.isRefreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = RedesignBlue)
+                else Icon(Icons.Outlined.Refresh, "更新")
             }
+            HeaderButton(onSettings) { Icon(Icons.Outlined.Settings, "設定") }
+            HeaderButton(onLocations) { Icon(Icons.Outlined.Add, "地点を追加・管理") }
         }
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.savedLocations) { location ->
                 val selected = location.sameSavedPlaceAs(state.selectedLocation)
-                Box(
+                Row(
                     Modifier
-                        .widthIn(max = 150.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) RedesignBlue else RedesignSoftBlue)
+                        .widthIn(max = 160.dp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) RedesignBlue else RedesignChip)
                         .clickable { onSelectLocation(location) }
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (location.isDeviceLocation()) {
+                        Icon(
+                            Icons.Outlined.MyLocation,
+                            null,
+                            tint = if (selected) Color.White else RedesignBlue,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                    }
                     Text(
                         location.shortName(),
                         color = if (selected) Color.White else RedesignText,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -339,396 +360,619 @@ private fun HeaderButton(onClick: () -> Unit, enabled: Boolean = true, content: 
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(38.dp),
+        modifier = Modifier.size(44.dp),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = Color.Transparent,
             contentColor = RedesignText,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = RedesignMuted,
         ),
         content = content,
     )
 }
 
+// ---------------------------------------------------------------------------
+// Shared section chrome
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun RedesignHero(snapshot: WeatherSnapshot) {
-    val radar = snapshot.freshRadarPrecipitation()
-    val nextRain = snapshot.nextExpectedPrecipitation(maxHours = 24)
-    val nowcastDry = snapshot.freshRadarNowcast()
-        ?.outlook(System.currentTimeMillis())
-        ?.let { it.firstRain == null } == true
-    val code = snapshot.effectiveCurrentWeatherCode()
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-    ) {
-        Column(
-            Modifier
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF163454), Color(0xFF0B1726)),
-                        start = Offset.Zero,
-                        end = Offset(900f, 1200f),
-                    ),
-                )
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text(
-                        snapshot.current.temperatureC?.roundToInt()?.let { "$it°" } ?: "--°",
-                        color = RedesignText,
-                        fontSize = 72.sp,
-                        fontWeight = FontWeight.Light,
-                    )
-                    Text("体感 ${snapshot.current.apparentTemperatureC.tempText()}", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
-                    Text(temperatureSourceText(snapshot), color = RedesignMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(weatherIcon(code), fontSize = 52.sp)
-                    Text(snapshot.effectiveCurrentWeatherLabel(), color = RedesignText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            val raining = radar?.isRaining() == true
-            val radarKnown = radar != null
-            val inJapan = snapshot.location.isInJapan()
-            StatusCard(
-                background = when {
-                    raining -> Color(0xFF38211D)
-                    radarKnown -> RedesignSoftGreen
-                    else -> RedesignSoftGray
-                },
-                // A green check must only ever mean "observed: not raining".
-                icon = when {
-                    raining -> "☔"
-                    radarKnown -> "✓"
-                    inJapan -> "?"
-                    else -> "≈"
-                },
-                iconColor = when {
-                    raining -> RedesignRed
-                    radarKnown -> RedesignGreen
-                    else -> RedesignGray
-                },
-                title = when {
-                    raining -> "現在 ${radar!!.intensityLabel()}"
-                    radarKnown -> "現在 雨は降っていません"
-                    inJapan -> "現在の雨を確認できません"
-                    else -> "現在 ${snapshot.effectiveCurrentWeatherLabel()}（予報）"
-                },
-                detail = when {
-                    radar != null -> "気象庁レーダー ${radarClockText(radar.observedAtMillis, snapshot)}観測" +
-                        if (raining) " ・ ${formatNumber(radar.intensityLowerBoundMmPerHour)}mm/h以上" else ""
-                    snapshot.radarPrecipitation != null -> "レーダー観測が古いため予報で表示中"
-                    inJapan -> "レーダーを取得できなかったため予報で表示中"
-                    else -> "この地域は実況レーダー対象外・予報モデルで表示"
-                },
-            )
-
-            if (nextRain?.isCurrent != true) {
-                StatusCard(
-                    background = RedesignSoftPurple,
-                    icon = "☂",
-                    iconColor = RedesignPurple,
-                    title = when {
-                        nextRain == null -> "24時間以内に雨量予報なし"
-                        nextRain.source == PrecipitationSource.NOWCAST ->
-                            "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
-                        else -> "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性"
-                    },
-                    detail = when {
-                        nextRain?.source == PrecipitationSource.NOWCAST ->
-                            "気象庁ナウキャスト予測 ・ ${formatNumber(nextRain.amountMm)}mm/h以上"
-                        nextRain != null -> buildString {
-                            nextRain.probability?.let { append("降水確率 $it% / ") }
-                            append("降水量 ${formatNumber(nextRain.amountMm)}mm（予報モデル）")
-                            if (nowcastDry) append("\n1時間先までは気象庁ナウキャストで雨なし")
-                        }
-                        nowcastDry -> "1時間先まで気象庁ナウキャストでも雨なし"
-                        else -> "急な変化は雨雲レーダーで確認"
-                    },
-                )
-            }
-        }
-    }
+private fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(RedesignCard)
+            .padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }
 
 @Composable
-private fun StatusCard(background: Color, icon: String, iconColor: Color, title: String, detail: String) {
+private fun SectionTitle(title: String, subtitle: String? = null, trailing: String? = null) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(background).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF0C141D).copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
-            Text(icon, color = iconColor, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        }
-        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(detail, color = RedesignMuted, fontSize = 10.sp, maxLines = 2)
+            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            subtitle?.let { Text(it, color = RedesignMuted, fontSize = 11.sp) }
         }
+        trailing?.let { Text(it, color = RedesignMuted, fontSize = 11.sp) }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 1. Current conditions + rain
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun RedesignRadarPreview(snapshot: WeatherSnapshot) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = RedesignCard),
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+private fun HeroSection(snapshot: WeatherSnapshot) {
+    val nowMillis = System.currentTimeMillis()
+    val code = snapshot.effectiveCurrentWeatherCode(nowMillis)
+    val today = snapshot.forecastDays().firstOrNull()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF1B4170), Color(0xFF0F2138))))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("雨雲レーダー", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("${snapshot.location.shortName()}周辺の実況・5分ごと更新", color = RedesignMuted, fontSize = 10.sp)
-                }
-                Text("気象庁", color = RedesignBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    snapshot.current.temperatureC?.roundToInt()?.let { "$it°" } ?: "--°",
+                    color = RedesignText,
+                    fontSize = 88.sp,
+                    fontWeight = FontWeight.Light,
+                    lineHeight = 92.sp,
+                )
+                Text(
+                    "体感 ${snapshot.current.apparentTemperatureC.tempText()}",
+                    color = RedesignText.copy(alpha = 0.9f),
+                    fontSize = 14.sp,
+                )
             }
-            RadarPreview(
-                location = snapshot.location,
-                refreshKey = snapshot.updatedAtMillis,
-                modifier = Modifier.fillMaxWidth().height(220.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RedesignHourly(snapshot: WeatherSnapshot) {
-    val hours = snapshot.hourly
-        .filter { hour ->
-            runCatching {
-                !LocalDateTime.parse(hour.time).isBefore(LocalDateTime.now(snapshot.forecastZoneId()).withMinute(0).withSecond(0).withNano(0))
-            }.getOrDefault(false)
-        }
-        .take(24)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = RedesignCard),
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Column(Modifier.padding(vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("1時間ごとの予報", Modifier.padding(horizontal = 15.dp), color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            if (hours.isEmpty()) {
-                Text("時間予報を取得できません", Modifier.padding(horizontal = 15.dp), color = RedesignMuted)
-            } else {
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(hours) { hour ->
-                        if (hours.firstOrNull() == hour) {
-                            // The "now" cell shows the same observed values as the hero
-                            // (AMeDAS temperature, radar-corrected weather), not the
-                            // forecast for the top of the hour.
-                            HourCell(
-                                hour.copy(
-                                    temperatureC = snapshot.current.temperatureC ?: hour.temperatureC,
-                                    weatherCode = snapshot.effectiveCurrentWeatherCode() ?: hour.weatherCode,
-                                ),
-                                current = true,
-                            )
-                        } else {
-                            HourCell(hour, current = false)
-                        }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(weatherIcon(code), fontSize = 56.sp)
+                Text(
+                    snapshot.effectiveCurrentWeatherLabel(nowMillis),
+                    color = RedesignText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                )
+                today?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Row {
+                        Text("最高 ", color = RedesignMuted, fontSize = 13.sp)
+                        Text(it.maxTemperatureC.tempText(), color = RedesignWarm, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("  最低 ", color = RedesignMuted, fontSize = 13.sp)
+                        Text(it.minTemperatureC.tempText(), color = RedesignLow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                TemperatureLine(hours.mapNotNull { it.temperatureC }, Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 20.dp))
+            }
+        }
+        Text(
+            temperatureSourceText(snapshot),
+            color = RedesignMuted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        RainPanel(snapshot, nowMillis)
+    }
+}
+
+@Composable
+private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long) {
+    val radar = snapshot.freshRadarPrecipitation(nowMillis)
+    val nowcast = snapshot.freshRadarNowcast(nowMillis)
+    val nowcastDry = nowcast?.outlook(nowMillis)?.let { it.firstRain == null } == true
+    val nextRain = snapshot.nextExpectedPrecipitation(maxHours = 24, nowMillis = nowMillis)
+    val raining = radar?.isRaining() == true
+    val inJapan = snapshot.location.isInJapan()
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF0A1626).copy(alpha = 0.55f))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Now. A green check only ever means "radar observed: not raining".
+        RainRow(
+            badge = when {
+                raining -> "☔"
+                radar != null -> "✓"
+                inJapan -> "?"
+                else -> "≈"
+            },
+            badgeColor = when {
+                raining -> RedesignRed
+                radar != null -> RedesignGreen
+                else -> RedesignGray
+            },
+            title = when {
+                raining -> "いま ${radar!!.intensityLabel()}"
+                radar != null -> "いま 雨は降っていません"
+                inJapan -> "いまの雨を確認できません"
+                else -> "いま ${snapshot.effectiveCurrentWeatherLabel(nowMillis)}（予報）"
+            },
+            detail = when {
+                radar != null -> "気象庁レーダー ${radarClockText(radar.observedAtMillis, snapshot)}観測" +
+                    if (raining) " ・ ${formatNumber(radar.intensityLowerBoundMmPerHour)}mm/h以上" else ""
+                snapshot.radarPrecipitation != null -> "レーダー観測が古いため予報で表示中"
+                inJapan -> "レーダーを取得できなかったため予報で表示中"
+                else -> "この地域は実況レーダー対象外・予報モデルで表示"
+            },
+        )
+
+        nowcast?.let { NowcastStrip(it, snapshot, nowMillis) }
+
+        if (nextRain?.isCurrent != true) {
+            RainRow(
+                badge = "☂",
+                badgeColor = RedesignPurple,
+                title = when {
+                    nextRain == null -> "24時間以内に雨の予報なし"
+                    nextRain.source == PrecipitationSource.NOWCAST ->
+                        "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
+                    else -> "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性"
+                },
+                detail = when {
+                    nextRain?.source == PrecipitationSource.NOWCAST ->
+                        "気象庁ナウキャスト予測 ・ ${formatNumber(nextRain.amountMm)}mm/h以上"
+                    nextRain != null -> buildString {
+                        nextRain.probability?.let { append("降水確率 $it% ・ ") }
+                        append("${formatNumber(nextRain.amountMm)}mm（予報モデル）")
+                    }
+                    nowcastDry -> "1時間先まで気象庁ナウキャストでも雨なし"
+                    else -> "急な変化は雨雲レーダーで確認"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RainRow(badge: String, badgeColor: Color, title: String, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(badgeColor.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(badge, color = badgeColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(detail, color = RedesignMuted, fontSize = 11.sp, maxLines = 2)
+        }
+    }
+}
+
+/** Next 60 minutes from JMA's nowcast: one bar per 5-minute step, real values only. */
+@Composable
+private fun NowcastStrip(nowcast: RadarNowcast, snapshot: WeatherSnapshot, nowMillis: Long) {
+    val steps = nowcast.steps
+        .filter { it.validAtMillis > nowMillis }
+        .sortedBy { it.validAtMillis }
+        .take(12)
+    if (steps.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("この先1時間の雨（気象庁ナウキャスト）", color = RedesignMuted, fontSize = 11.sp)
+        Row(
+            Modifier.fillMaxWidth().height(34.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            steps.forEach { step ->
+                val intensity = step.intensityLowerBoundMmPerHour
+                val fraction = HomePresentation.nowcastBarFraction(intensity)
+                val (barHeight, barColor) = when {
+                    intensity == null -> 34.dp to RedesignGray.copy(alpha = 0.18f)
+                    fraction == 0f -> 3.dp to RedesignGray.copy(alpha = 0.35f)
+                    else -> (34.dp * fraction) to RedesignBlue
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(barHeight)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(barColor),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(radarClockText(steps.first().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
+            if (steps.any { it.intensityLowerBoundMmPerHour == null }) {
+                Text("灰色 = 取得できなかった時間", color = RedesignMuted, fontSize = 10.sp)
+            }
+            Text(radarClockText(steps.last().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Rain radar
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun RadarSection(snapshot: WeatherSnapshot) {
+    SectionCard {
+        SectionTitle(
+            title = "雨雲レーダー",
+            subtitle = "${snapshot.location.shortName()}周辺・気象庁の実況（5分ごと）",
+        )
+        RadarPreview(
+            location = snapshot.location,
+            refreshKey = snapshot.updatedAtMillis,
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(230.dp),
+        )
+        RadarLegend(Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+/** JMA high-resolution nowcast palette (the same colours the tiles use), mm/h. */
+private val RadarLegendStops = listOf(
+    Color(0xFFF2F2FF) to "0",
+    Color(0xFFA0D2FF) to "1",
+    Color(0xFF218CFF) to "5",
+    Color(0xFF0041FF) to "10",
+    Color(0xFFFAF500) to "20",
+    Color(0xFFFF9900) to "30",
+    Color(0xFFFF2800) to "50",
+    Color(0xFFB40068) to "80",
+)
+
+@Composable
+private fun RadarLegend(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))) {
+            RadarLegendStops.forEach { (color, _) -> Box(Modifier.weight(1f).fillMaxHeight().background(color)) }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            RadarLegendStops.forEach { (_, label) ->
+                Text(label, Modifier.weight(1f), color = RedesignMuted, fontSize = 9.sp)
+            }
+        }
+        Text("mm/h（色は1時間あたりの降水の強さ）", color = RedesignMuted, fontSize = 9.sp)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Hourly forecast + temperature graph
+// ---------------------------------------------------------------------------
+
+private val HourCellWidth = 56.dp
+
+@Composable
+private fun HourlySection(snapshot: WeatherSnapshot) {
+    val zone = snapshot.forecastZoneId()
+    val hourStart = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0)
+    val hours = snapshot.hourly
+        .filter { hour -> runCatching { !LocalDateTime.parse(hour.time).isBefore(hourStart) }.getOrDefault(false) }
+        .take(24)
+        .mapIndexed { index, hour ->
+            // The first column is "now": show the same observed values as the hero
+            // (AMeDAS temperature, radar-corrected weather), not the top-of-hour forecast.
+            if (index == 0) {
+                hour.copy(
+                    temperatureC = snapshot.current.temperatureC ?: hour.temperatureC,
+                    weatherCode = snapshot.effectiveCurrentWeatherCode() ?: hour.weatherCode,
+                )
+            } else {
+                hour
+            }
+        }
+    SectionCard {
+        SectionTitle("1時間ごとの予報", trailing = "気温・降水確率")
+        if (hours.isEmpty()) {
+            Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
+            return@SectionCard
+        }
+        Column(
+            Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp),
+        ) {
+            Row {
+                hours.forEachIndexed { index, hour ->
+                    Column(
+                        Modifier.width(HourCellWidth),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            if (index == 0) "今" else hourLabel(hour.time),
+                            color = if (index == 0) RedesignBlue else RedesignMuted,
+                            fontSize = 12.sp,
+                            fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
+                        )
+                        Text(weatherIcon(hour.weatherCode), fontSize = 24.sp)
+                    }
+                }
+            }
+            TemperatureGraph(
+                values = hours.map { it.temperatureC },
+                modifier = Modifier.width(HourCellWidth * hours.size).height(76.dp),
+            )
+            Row {
+                hours.forEach { hour ->
+                    Text(
+                        HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability),
+                        Modifier.width(HourCellWidth),
+                        color = RedesignBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Line graph whose points sit exactly under each hourly column (same cell width, same
+ * scroll container), with the temperature written above each point.
+ */
 @Composable
-private fun HourCell(hour: com.example.weather.data.model.HourlyWeather, current: Boolean) {
-    Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(if (current) "現在" else hourLabel(hour.time), color = if (current) RedesignBlue else RedesignMuted, fontSize = 10.sp, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
-        Text(weatherIcon(hour.weatherCode), fontSize = 23.sp)
-        Text(hour.temperatureC.tempText(), color = RedesignText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text(hour.precipitationProbability?.let { "$it%" } ?: "--", color = RedesignBlue, fontSize = 9.sp)
+private fun TemperatureGraph(values: List<Double?>, modifier: Modifier) {
+    val known = values.filterNotNull()
+    if (known.isEmpty()) {
+        Spacer(modifier)
+        return
     }
-}
-
-@Composable
-private fun TemperatureLine(values: List<Double>, modifier: Modifier) {
-    if (values.size < 2) return
-    val min = values.minOrNull() ?: return
-    val max = values.maxOrNull() ?: return
-    val range = (max - min).takeIf { it > 0.1 } ?: 1.0
+    val measurer = rememberTextMeasurer()
+    val labelStyle = TextStyle(color = RedesignText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val min = known.min()
+    val max = known.max()
     Canvas(modifier) {
-        val step = size.width / (values.size - 1)
+        val cell = HourCellWidth.toPx()
+        val top = 24.dp.toPx()
+        val bottom = size.height - 8.dp.toPx()
+        fun pointAt(index: Int, value: Double) = Offset(
+            x = cell * index + cell / 2f,
+            y = bottom - HomePresentation.rangeFraction(value, min, max) * (bottom - top),
+        )
         var previous: Offset? = null
         values.forEachIndexed { index, value ->
-            val y = size.height - 4.dp.toPx() - (((value - min) / range).toFloat() * (size.height - 8.dp.toPx()))
-            val point = Offset(index * step, y)
-            previous?.let { drawLine(RedesignBlue, it, point, 2.dp.toPx(), cap = StrokeCap.Round) }
-            drawCircle(RedesignBlue, radius = 3.dp.toPx(), center = point)
-            drawCircle(Color(0xFFEAF3FF), radius = 1.2.dp.toPx(), center = point)
-            previous = point
+            if (value == null) {
+                previous = null
+            } else {
+                val point = pointAt(index, value)
+                previous?.let { drawLine(RedesignWarm, it, point, 2.5.dp.toPx(), cap = StrokeCap.Round) }
+                previous = point
+            }
+        }
+        values.forEachIndexed { index, value ->
+            if (value != null) {
+                val point = pointAt(index, value)
+                drawCircle(RedesignWarm, radius = 3.5.dp.toPx(), center = point)
+                drawCircle(RedesignCard, radius = 1.6.dp.toPx(), center = point)
+                val layout = measurer.measure(HomePresentation.temperatureLabel(value), labelStyle)
+                drawText(
+                    layout,
+                    topLeft = Offset(point.x - layout.size.width / 2f, point.y - layout.size.height - 5.dp.toPx()),
+                )
+            }
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// 4. Today / tomorrow
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun RedesignTodayTomorrow(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
+private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
     val days = snapshot.forecastDays().take(2)
     if (days.isEmpty()) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         days.forEachIndexed { index, day ->
             val dayHours = snapshot.hourly.filter { it.time.startsWith(day.date) }
-            Card(
-                modifier = Modifier.weight(1f).clickable { onClick(day) },
-                colors = CardDefaults.cardColors(containerColor = RedesignCard),
-                shape = RoundedCornerShape(22.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(RedesignCard)
+                    .clickable { onClick(day) }
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (index == 0) "今日" else "明日", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(weatherIcon(day.weatherCode), fontSize = 28.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (index == 0) "今日" else "明日", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            "${HomePresentation.shortDate(day.date)}（${HomePresentation.weekdayLabel(day.date)}）",
+                            color = RedesignMuted,
+                            fontSize = 11.sp,
+                        )
                     }
-                    Text(weatherLabel(day.weatherCode), color = RedesignMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(day.maxTemperatureC.tempText(), color = RedesignRed, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                        Text(" / ", color = RedesignMuted)
-                        Text(day.minTemperatureC.tempText(), color = RedesignLow, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    }
-                    Text("💧 ${day.maxPrecipitationProbability?.let { "$it%" } ?: "--"}   ☔ ${day.effectivePrecipitationSum(dayHours).mmText()}", color = RedesignBlue, fontSize = 10.sp)
+                    Text(weatherIcon(day.weatherCode), fontSize = 32.sp)
                 }
+                Text(weatherLabel(day.weatherCode), color = RedesignMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(day.maxTemperatureC.tempText(), color = RedesignWarm, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                    Text(" / ", color = RedesignMuted, fontSize = 14.sp)
+                    Text(day.minTemperatureC.tempText(), color = RedesignLow, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Text(
+                    "降水 ${day.maxPrecipitationProbability?.let { "$it%" } ?: "--"} ・ ${day.effectivePrecipitationSum(dayHours).mmText()}",
+                    color = RedesignBlue,
+                    fontSize = 12.sp,
+                )
             }
         }
         if (days.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
+// ---------------------------------------------------------------------------
+// 5. Two-week outlook
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun RedesignExtendedForecast(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
+private fun TwoWeekSection(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
     val days = snapshot.forecastDays().drop(2).take(12)
     if (days.isEmpty()) return
-    Card(
-        colors = CardDefaults.cardColors(containerColor = RedesignCard),
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    val periodMin = days.mapNotNull { it.minTemperatureC }.minOrNull()
+    val periodMax = days.mapNotNull { it.maxTemperatureC }.maxOrNull()
+    SectionCard {
+        SectionTitle("この先2週間", trailing = "8日目以降は参考")
+        Column {
+            days.forEachIndexed { index, day ->
+                val lowConfidence = index >= 6
+                val rowModifier = if (lowConfidence) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { onClick(day) }
+                val weekendColor = when (HomePresentation.weekendKind(day.date)) {
+                    1 -> RedesignLow
+                    2 -> RedesignRed
+                    else -> RedesignText
+                }
+                Row(
+                    rowModifier.alpha(if (lowConfidence) 0.6f else 1f).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.width(44.dp)) {
+                        Text(HomePresentation.weekdayLabel(day.date), color = weekendColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(HomePresentation.shortDate(day.date), color = RedesignMuted, fontSize = 10.sp)
+                    }
+                    Text(weatherIcon(day.weatherCode), Modifier.width(36.dp), fontSize = 22.sp)
+                    Text(
+                        if (lowConfidence) "参考" else day.maxPrecipitationProbability?.let { "$it%" } ?: "--",
+                        Modifier.width(40.dp),
+                        color = if (lowConfidence) RedesignMuted else RedesignBlue,
+                        fontSize = 12.sp,
+                    )
+                    Text(
+                        day.minTemperatureC.tempText(),
+                        Modifier.width(36.dp),
+                        color = RedesignLow,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.End,
+                    )
+                    TemperatureRangeBar(
+                        low = day.minTemperatureC,
+                        high = day.maxTemperatureC,
+                        periodMin = periodMin,
+                        periodMax = periodMax,
+                        modifier = Modifier.weight(1f).height(6.dp).padding(horizontal = 10.dp),
+                    )
+                    Text(
+                        day.maxTemperatureC.tempText(),
+                        Modifier.width(36.dp),
+                        color = RedesignWarm,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                }
+                if (index != days.lastIndex) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RedesignDivider)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemperatureRangeBar(low: Double?, high: Double?, periodMin: Double?, periodMax: Double?, modifier: Modifier) {
+    Canvas(modifier) {
+        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(RedesignTrack, cornerRadius = radius)
+        if (low == null || high == null || periodMin == null || periodMax == null) return@Canvas
+        val start = HomePresentation.rangeFraction(low, periodMin, periodMax) * size.width
+        val end = HomePresentation.rangeFraction(high, periodMin, periodMax) * size.width
+        val width = (end - start).coerceAtLeast(size.height)
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(RedesignLow, RedesignWarm), startX = start, endX = start + width),
+            topLeft = Offset(start.coerceAtMost(size.width - width), 0f),
+            size = Size(width, size.height),
+            cornerRadius = radius,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Humidity / wind / pressure
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun MetricsSection(snapshot: WeatherSnapshot) {
+    val current = snapshot.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MetricTile(
+            label = "湿度",
+            value = current.humidityPercent?.let { "$it%" } ?: "--",
+            detail = "相対湿度",
+            modifier = Modifier.weight(1f),
+        )
+        MetricTile(
+            label = "風",
+            value = current.windSpeedKmh?.let { "${formatNumber(it / 3.6)}m/s" } ?: "--",
+            detail = HomePresentation.windDirectionLabel(current.windDirectionDeg)?.let { "${it}の風" } ?: "風向 --",
+            modifier = Modifier.weight(1f),
+        )
+        MetricTile(
+            label = "気圧",
+            value = current.pressureHpa?.roundToInt()?.let { "$it" } ?: "--",
+            detail = "hPa（海面）",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MetricTile(label: String, value: String, detail: String, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(RedesignCard)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-  Row(
-      Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 8.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-  ) {
-      Text("この先2週間", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-      Text("8日目以降は参考", color = RedesignMuted, fontSize = 9.sp)
-  }
-  days.forEachIndexed { index, day ->
-      val lowConfidence = index >= 6
-      val label = if (lowConfidence && isWetForecastCode(day.weatherCode)) {
-          "雨の可能性"
-      } else {
-          weatherLabel(day.weatherCode)
-      }
-      val probabilityText = if (lowConfidence) {
-          "参考"
-      } else {
-          day.maxPrecipitationProbability?.let { "$it%" } ?: "--"
-      }
-      val rowModifier = if (lowConfidence) {
-          Modifier.fillMaxWidth()
-      } else {
-          Modifier.fillMaxWidth().clickable { onClick(day) }
-      }
-      Row(
-          rowModifier.padding(horizontal = 15.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-      ) {
-          Text(day.date.drop(5).replace("-", "/"), Modifier.width(46.dp), color = RedesignMuted, fontSize = 11.sp)
-          Text(weatherIcon(day.weatherCode), fontSize = 23.sp)
-          Spacer(Modifier.width(8.dp))
-          Text(
-              label,
-              Modifier.weight(1f),
-              color = if (lowConfidence) RedesignMuted else RedesignText,
-              fontSize = 11.sp,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-              probabilityText,
-              Modifier.width(38.dp),
-              color = if (lowConfidence) RedesignMuted else RedesignBlue,
-              fontSize = 10.sp,
-          )
-          Text(day.maxTemperatureC.tempText(), color = RedesignRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-          Text(" / ", color = RedesignMuted, fontSize = 10.sp)
-          Text(day.minTemperatureC.tempText(), color = RedesignLow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-      }
-      if (index != days.lastIndex) {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-      }
-  }
-        }
+        Text(label, color = RedesignMuted, fontSize = 12.sp)
+        Text(value, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
+        Text(detail, color = RedesignMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-private fun isWetForecastCode(code: Int?): Boolean = code in listOf(
-    51, 53, 55, 56, 57,
-    61, 63, 65, 66, 67,
-    71, 73, 75, 77, 80, 81, 82, 85, 86,
-    95, 96, 99,
-)
+// ---------------------------------------------------------------------------
+// 7. Data sources
+// ---------------------------------------------------------------------------
 
 @Composable
-private fun RedesignMetrics(snapshot: WeatherSnapshot) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Metric("💧", "湿度", snapshot.current.humidityPercent?.let { "$it%" } ?: "--", Modifier.weight(1f))
-        Metric("↗", "風", snapshot.current.windSpeedKmh?.let { "${formatNumber(it / 3.6)}m/s" } ?: "--", Modifier.weight(1f))
-        Metric("◉", "気圧", snapshot.current.pressureHpa?.roundToInt()?.let { "${it}hPa" } ?: "--", Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Metric(icon: String, label: String, value: String, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = RedesignCard), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("$icon  $label", color = RedesignMuted, fontSize = 10.sp)
-            Text(value, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun RedesignSources(snapshot: WeatherSnapshot) {
-    Card(colors = CardDefaults.cardColors(containerColor = RedesignSoftBlue), shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("データについて", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            SourceRow("◉", "現在の雨", snapshot.radarObservationStatus().removePrefix("現在降雨: "))
-            SourceRow("°", "現在の気温", temperatureSourceDetail(snapshot))
+private fun SourcesSection(snapshot: WeatherSnapshot) {
+    SectionCard(Modifier) {
+        SectionTitle("データについて")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SourceRow("現在の雨", snapshot.radarObservationStatus().removePrefix("現在降雨: "))
             if (snapshot.location.isInJapan()) {
                 SourceRow(
-                    "≫",
                     "1時間以内の雨",
                     if (snapshot.freshRadarNowcast() != null) "気象庁 高解像度降水ナウキャスト（5分ごと）" else "ナウキャスト取得失敗・予報モデルで判断",
                 )
             }
-            SourceRow("▦", "予報", snapshot.forecastSource)
-            if (snapshot.location.isInJapan()) SourceRow("▣", "地図", "© OpenStreetMap contributors / 雨雲: 気象庁")
-            SourceRow("↻", "最終更新", Instant.ofEpochMilli(snapshot.updatedAtMillis).atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("M/d H:mm")))
+            SourceRow("現在の気温", temperatureSourceDetail(snapshot))
+            SourceRow("予報", snapshot.forecastSource)
+            if (snapshot.location.isInJapan()) SourceRow("地図", "© OpenStreetMap contributors / 雨雲: 気象庁")
+            SourceRow(
+                "最終更新",
+                Instant.ofEpochMilli(snapshot.updatedAtMillis).atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("M/d H:mm")),
+            )
         }
     }
 }
 
 @Composable
-private fun SourceRow(icon: String, title: String, detail: String) {
+private fun SourceRow(title: String, detail: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF0C141D).copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-            Text(icon, color = RedesignBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-            Text(detail, color = RedesignMuted, fontSize = 9.sp)
-        }
+        Text(title, Modifier.width(92.dp), color = RedesignMuted, fontSize = 11.sp)
+        Text(detail, Modifier.weight(1f), color = RedesignText, fontSize = 11.sp)
     }
 }
 
