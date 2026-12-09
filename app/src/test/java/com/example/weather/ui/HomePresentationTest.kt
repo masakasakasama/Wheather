@@ -60,6 +60,14 @@ class HomePresentationTest {
     }
 
     @Test
+    fun placeLabelPrefersMunicipality() {
+        assertEquals("渋谷区", HomePresentation.placeLabel("渋谷区", "神南", null, "東京都"))
+        assertEquals("神南", HomePresentation.placeLabel(" ", "神南", null, "東京都"))
+        assertEquals("東京都", HomePresentation.placeLabel(null, null, "", "東京都"))
+        assertNull(HomePresentation.placeLabel(null, null, null, null))
+    }
+
+    @Test
     fun temperatureLabelRounds() {
         assertEquals("11°", HomePresentation.temperatureLabel(10.6))
         assertEquals("-3°", HomePresentation.temperatureLabel(-2.6))
