@@ -215,10 +215,11 @@ fun RedesignedHomeScreen(
                 }
 
             item { HeroSection(snapshot) }
-            // Rain radar only earns its space when rain is falling or due within 3 hours.
-            if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
             item { HourlySection(snapshot) }
             item { TodayTomorrowSection(snapshot) { selectedDay = it } }
+            // Rain radar sits between today/tomorrow and the 2-week outlook, and only
+            // earns its space when rain is falling or due within 3 hours.
+            if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
             item { TwoWeekSection(snapshot) { selectedDay = it } }
             item { MetricsSection(snapshot) }
             item { SourcesSection(snapshot) }
