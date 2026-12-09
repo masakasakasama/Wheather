@@ -292,11 +292,11 @@ private fun RedesignHeader(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (state.selectedLocation.isDeviceLocation()) {
-                        Icon(Icons.Outlined.MyLocation, null, tint = RedesignBlue, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.MyLocation, "現在地", tint = RedesignBlue, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                     }
                     Text(
-                        state.selectedLocation.shortName(),
+                        rememberDisplayPlaceName(state.selectedLocation),
                         color = RedesignText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 24.sp,
@@ -605,7 +605,7 @@ private fun RadarSection(snapshot: WeatherSnapshot) {
     SectionCard {
         SectionTitle(
             title = "雨雲レーダー",
-            subtitle = "${snapshot.location.shortName()}周辺・気象庁の実況（5分ごと）",
+            subtitle = "${rememberDisplayPlaceName(snapshot.location)}周辺・気象庁の実況（5分ごと）",
         )
         RadarPreview(
             location = snapshot.location,
