@@ -84,6 +84,7 @@ import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PrecipitationSource
 import com.example.weather.data.model.RadarNowcast
 import com.example.weather.data.model.RadarPrecipitation
+import com.example.weather.data.model.RainDisplay
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.appliesTo
@@ -102,6 +103,7 @@ import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.nextExpectedPrecipitation
 import com.example.weather.data.model.outlook
 import com.example.weather.data.model.radarObservationStatus
+import com.example.weather.data.model.rainDisplay
 import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherIcon
@@ -213,7 +215,8 @@ fun RedesignedHomeScreen(
                 }
 
             item { HeroSection(snapshot) }
-            if (snapshot.location.isInJapan()) item { RadarSection(snapshot) }
+            // Rain radar only earns its space when rain is falling or due within 3 hours.
+            if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
             item { HourlySection(snapshot) }
             item { TodayTomorrowSection(snapshot) { selectedDay = it } }
             item { TwoWeekSection(snapshot) { selectedDay = it } }
@@ -461,18 +464,16 @@ private fun HeroSection(snapshot: WeatherSnapshot) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        RainPanel(snapshot, nowMillis)
+        RainPanel(snapshot, nowMillis, snapshot.rainDisplay(nowMillis))
     }
 }
 
 @Composable
-private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long) {
+private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long, display: RainDisplay) {
+    if (!display.showPanel) return
     val radar = snapshot.freshRadarPrecipitation(nowMillis)
     val nowcast = snapshot.freshRadarNowcast(nowMillis)
-    val nowcastDry = nowcast?.outlook(nowMillis)?.let { it.firstRain == null } == true
-    val nextRain = snapshot.nextExpectedPrecipitation(maxHours = 24, nowMillis = nowMillis)
-    val raining = radar?.isRaining() == true
-    val inJapan = snapshot.location.isInJapan()
+    val nextRain = display.nextRain
 
     Column(
         Modifier
@@ -482,55 +483,39 @@ private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long) {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Now. A green check only ever means "radar observed: not raining".
-        RainRow(
-            badge = when {
-                raining -> "☔"
-                radar != null -> "✓"
-                inJapan -> "?"
-                else -> "≈"
-            },
-            badgeColor = when {
-                raining -> RedesignRed
-                radar != null -> RedesignGreen
-                else -> RedesignGray
-            },
-            title = when {
-                raining -> "いま ${radar!!.intensityLabel()}"
-                radar != null -> "いま 雨は降っていません"
-                inJapan -> "いまの雨を確認できません"
-                else -> "いま ${snapshot.effectiveCurrentWeatherLabel(nowMillis)}（予報）"
-            },
-            detail = when {
-                radar != null -> "気象庁レーダー ${radarClockText(radar.observedAtMillis, snapshot)}観測" +
-                    if (raining) " ・ ${formatNumber(radar.intensityLowerBoundMmPerHour)}mm/h以上" else ""
-                snapshot.radarPrecipitation != null -> "レーダー観測が古いため予報で表示中"
-                inJapan -> "レーダーを取得できなかったため予報で表示中"
-                else -> "この地域は実況レーダー対象外・予報モデルで表示"
-            },
-        )
+        if (display.showNow) {
+            val radarRaining = radar?.isRaining() == true
+            RainRow(
+                badge = "☔",
+                badgeColor = RedesignRed,
+                title = if (radarRaining) "いま ${radar!!.intensityLabel()}" else "いま 雨（予報）",
+                detail = if (radarRaining) {
+                    "気象庁レーダー ${radarClockText(radar!!.observedAtMillis, snapshot)}観測 ・ " +
+                        "${formatNumber(radar.intensityLowerBoundMmPerHour)}mm/h以上"
+                } else {
+                    "実況レーダーなし・予報モデルの値"
+                },
+            )
+        }
 
-        nowcast?.let { NowcastStrip(it, snapshot, nowMillis) }
+        if (display.showNowcastStrip) nowcast?.let { NowcastStrip(it, snapshot, nowMillis) }
 
-        if (nextRain?.isCurrent != true) {
+        if (nextRain != null && !nextRain.isCurrent) {
             RainRow(
                 badge = "☂",
                 badgeColor = RedesignPurple,
-                title = when {
-                    nextRain == null -> "24時間以内に雨の予報なし"
-                    nextRain.source == PrecipitationSource.NOWCAST ->
-                        "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
-                    else -> "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性"
+                title = if (nextRain.source == PrecipitationSource.NOWCAST) {
+                    "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
+                } else {
+                    "${clockText(nextRain.time)}ごろ ${rainLabel(nextRain.amountMm)}の可能性"
                 },
-                detail = when {
-                    nextRain?.source == PrecipitationSource.NOWCAST ->
-                        "気象庁ナウキャスト予測 ・ ${formatNumber(nextRain.amountMm)}mm/h以上"
-                    nextRain != null -> buildString {
+                detail = if (nextRain.source == PrecipitationSource.NOWCAST) {
+                    "気象庁ナウキャスト予測 ・ ${formatNumber(nextRain.amountMm)}mm/h以上"
+                } else {
+                    buildString {
                         nextRain.probability?.let { append("降水確率 $it% ・ ") }
                         append("${formatNumber(nextRain.amountMm)}mm（予報モデル）")
                     }
-                    nowcastDry -> "1時間先まで気象庁ナウキャストでも雨なし"
-                    else -> "急な変化は雨雲レーダーで確認"
                 },
             )
         }

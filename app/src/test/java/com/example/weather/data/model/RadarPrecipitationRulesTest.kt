@@ -36,6 +36,24 @@ class RadarPrecipitationRulesTest {
     }
 
     @Test
+    fun weakestEchoOnAFewPixelsIsNotRain() {
+        val samples = neighborhood(center = 0.1).map {
+            if ((it.dx == 1 && it.dy == 0) || (it.dx == 0 && it.dy == 1)) it.copy(intensityLowerBoundMmPerHour = 0.1) else it
+        }
+
+        assertEquals(0.0, representativeRadarIntensity(samples))
+    }
+
+    @Test
+    fun weakestEchoCoveringTheNeighbourhoodIsDrizzle() {
+        val samples = neighborhood(center = 0.1).map {
+            if (it.dy <= 0) it.copy(intensityLowerBoundMmPerHour = 0.1) else it
+        }
+
+        assertEquals(0.1, representativeRadarIntensity(samples))
+    }
+
+    @Test
     fun strongCenterEchoRequiresAdjacentAgreementAndUsesRepresentativeIntensity() {
         val samples = neighborhood(center = 5.0).map {
             if (it.dx == 1 && it.dy == 0) it.copy(intensityLowerBoundMmPerHour = 5.0) else it

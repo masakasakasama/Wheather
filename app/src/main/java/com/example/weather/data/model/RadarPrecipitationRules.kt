@@ -4,6 +4,7 @@ import kotlin.math.abs
 
 private const val RadarFreshnessMillis = 15 * 60 * 1000L
 private const val MinimumRecognizedRadarPixels = 5
+private const val MinimumWeakEchoPixels = 6
 
 data class RadarPixelSample(
     val dx: Int,
@@ -60,6 +61,14 @@ fun representativeRadarIntensity(samples: List<RadarPixelSample>): Double? {
         ?: 0.0
     val centerWet = PrecipitationPolicy.isMeasurable(centerIntensity)
     val adjacentWetCount = wet.count { it.dx != 0 || it.dy != 0 }
+
+    // The weakest JMA class (< 1 mm/h) is often drizzle-free echo that is not felt on
+    // the ground and is barely visible on the map. Only call it rain when it covers the
+    // point and most of its neighbourhood.
+    val maxWetIntensity = wet.maxOf { it.intensityLowerBoundMmPerHour ?: 0.0 }
+    if (maxWetIntensity < 1.0) {
+        return if (centerWet && wet.size >= MinimumWeakEchoPixels) 0.1 else 0.0
+    }
 
     val confirmed = when {
         centerWet && centerIntensity >= 1.0 && adjacentWetCount >= 1 -> true
