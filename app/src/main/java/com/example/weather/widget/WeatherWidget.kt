@@ -124,13 +124,12 @@ private fun WeatherSquareWidgetContent(selectedLocationName: String, snapshot: W
     val updated = java.time.Instant.ofEpochMilli(snapshot.updatedAtMillis)
         .atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("HH:mm"))
     val card = dayCard(place, date, halves, updated, size.width.value, size.height.value)
-    androidx.glance.Image(
-        provider = androidx.glance.ImageProvider(card),
-        contentDescription = "$place $date " + halves.joinToString("、") {
-            "${it.title} ${it.condition} ${it.range} 最大降水確率 ${it.rain}"
-        } + " 更新 $updated",
+    val description = "$place $date " + halves.joinToString("、") {
+        "${it.title} ${it.condition} ${it.range} 最大降水確率 ${it.rain}"
+    } + " 更新 $updated"
+    androidx.glance.appwidget.AndroidRemoteViews(
+        remoteViews = animatedDay(androidx.glance.LocalContext.current, card, halves, description),
         modifier = modifier,
-        contentScale = androidx.glance.layout.ContentScale.FillBounds,
     )
 }
 

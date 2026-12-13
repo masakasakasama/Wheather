@@ -28,4 +28,13 @@ class DaySummaryTest {
         assertEquals(HalfDay("午前", "予報なし", "–", "–"), result.first())
         assertEquals(HalfDay("午後", "曇り", "0°", "0%"), result.last())
     }
+
+    @Test fun coloursFollowWeatherWhenPeriodsSwap() {
+        fun palette(am: Int, pm: Int) = summarizeDay(listOf(
+            hour("${date}T09:00", 9.0, null, am), hour("${date}T15:00", 13.0, null, pm)
+        ), date).map { skyStyle(it.condition) }
+        assertEquals(palette(0, 61).reversed(), palette(61, 0))
+        assertEquals(2, palette(61, 0).map { it.accent }.distinct().size)
+        assertEquals(1, palette(61, 63).distinct().size)
+    }
 }
