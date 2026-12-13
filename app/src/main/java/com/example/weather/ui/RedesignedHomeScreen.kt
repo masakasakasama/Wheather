@@ -89,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
@@ -163,11 +164,14 @@ fun RedesignedHomeScreen(
     val nowMillis = System.currentTimeMillis()
     val live = weatherScene(snapshot?.effectiveCurrentWeatherCode(nowMillis))
     val listState = rememberLazyListState()
+    val swipeOffset = rememberLocationSwipeOffset()
+    val shift = Modifier.locationSwipeShift(swipeOffset)
     WeatherStage(live) { openPreview ->
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .locationSwipe(swipeOffset, state.savedLocations, state.selectedLocation, onSelectLocation)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -195,7 +199,7 @@ fun RedesignedHomeScreen(
 
             if (snapshot == null) {
                 item {
-                    Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                    Box(shift.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = RedesignBlue)
                             Spacer(Modifier.height(14.dp))
@@ -209,6 +213,7 @@ fun RedesignedHomeScreen(
                     ?.let { disaster ->
                         item {
                             Card(
+                                modifier = shift,
                                 colors = CardDefaults.cardColors(containerColor = Color(0xCC351C1E)),
                                 shape = RoundedCornerShape(20.dp),
                             ) {
@@ -225,17 +230,17 @@ fun RedesignedHomeScreen(
                         }
                     }
 
-                item { HeroSection(snapshot, nowMillis, openPreview) }
+                item { Box(shift) { HeroSection(snapshot, nowMillis, openPreview) } }
                 val rain = snapshot.rainDisplay(nowMillis)
-                if (rain.showPanel) item { RainPanel(snapshot, nowMillis, rain) }
-                item { HourlySection(snapshot) }
-                item { TodayTomorrowSection(snapshot) { selectedDay = it } }
+                if (rain.showPanel) item { Box(shift) { RainPanel(snapshot, nowMillis, rain) } }
+                item { Box(shift) { HourlySection(snapshot) } }
+                item { Box(shift) { TodayTomorrowSection(snapshot) { selectedDay = it } } }
                 // Rain radar sits between today/tomorrow and the 2-week outlook, and only
                 // earns its space when rain is falling or due within 3 hours.
-                if (rain.showRadar) item { RadarSection(snapshot) }
-                item { TwoWeekSection(snapshot) { selectedDay = it } }
-                item { MetricsSection(snapshot) }
-                item { SourcesSection(snapshot) }
+                if (rain.showRadar) item { Box(shift) { RadarSection(snapshot) } }
+                item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }
+                item { Box(shift) { MetricsSection(snapshot) } }
+                item { Box(shift) { SourcesSection(snapshot) } }
             }
         }
     }
@@ -326,12 +331,21 @@ private fun RedesignHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.LocationOn, if (location.isDeviceLocation()) "現在地" else null,
-                                Modifier.size(16.dp), tint = RedesignText)
-                            Spacer(Modifier.width(4.dp))
-                            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                            val flag = location.flagEmoji()
+                            if (flag != null) {
+                                FlagBadge(flag, size = if (stacked) 24.dp else 28.dp)
+                                Spacer(Modifier.width(8.dp))
+                            } else {
+                                Icon(Icons.Outlined.LocationOn, null, Modifier.size(16.dp), tint = RedesignText)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(name, Modifier.weight(1f, fill = false), color = Color.White, fontWeight = FontWeight.SemiBold,
                                 fontSize = if (stacked) 18.sp else 21.sp, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
+                            if (location.isDeviceLocation()) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Outlined.MyLocation, "現在地", Modifier.size(14.dp), tint = RedesignBlue)
+                            }
                         }
                         Text(
                             if (state.isRefreshing) "更新中…" else "更新 ${freshnessText(state.snapshot?.updatedAtMillis)}",
@@ -356,16 +370,39 @@ private fun RedesignHeader(
                         .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        place.shortName(), color = Color.White.copy(alpha = if (selected) 1f else .75f),
-                        fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(vertical = 10.dp), maxLines = 1,
-                    )
+                    Row(
+                        Modifier.padding(vertical = 10.dp).alpha(if (selected) 1f else .75f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        place.flagEmoji()?.let { flag ->
+                            Text(flag, fontSize = 14.sp)
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        Text(
+                            place.shortName(), color = Color.White,
+                            fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
                     if (selected) Spacer(Modifier.align(Alignment.BottomCenter).width(24.dp).height(2.dp)
                         .background(RedesignBlue, RoundedCornerShape(2.dp)))
                 }
             }
         }
+    }
+}
+
+/** The flag emoji in a frosted rounded tile, so it reads as a badge on any sky background. */
+@Composable
+private fun FlagBadge(flag: String, size: Dp) {
+    Box(
+        Modifier.size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(flag, fontSize = (size.value * 0.62f).sp, lineHeight = (size.value * 0.62f).sp)
     }
 }
 
@@ -1036,17 +1073,28 @@ private fun RedesignLocationDialog(
                 if (state.isSearchingLocation) item { CircularProgressIndicator(Modifier.size(20.dp)) }
                 state.locationSearchMessage?.let { item { Text(it, color = RedesignMuted, fontSize = 11.sp) } }
                 items(state.searchResults.take(8)) { location ->
-                    Text(
-                        location.name,
+                    Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(RedesignSoftBlue).clickable { onSelectLocation(location) }.padding(12.dp),
-                        color = RedesignText,
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        location.flagEmoji()?.let { flag ->
+                            Text(flag, fontSize = 18.sp)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(location.name, color = RedesignText)
+                    }
                 }
                 item { HorizontalDivider() }
                 item { TextButton(onClick = onUseDeviceLocation) { Text("現在地を使う") } }
                 items(state.savedLocations) { location ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(location.name, Modifier.weight(1f).clickable { onSelectLocation(location) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.weight(1f).clickable { onSelectLocation(location) }, verticalAlignment = Alignment.CenterVertically) {
+                            location.flagEmoji()?.let { flag ->
+                                Text(flag, fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(location.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         TextButton(onClick = { onMoveLocation(location, -1) }) { Text("↑") }
                         TextButton(onClick = { onMoveLocation(location, 1) }) { Text("↓") }
                         TextButton(onClick = { onDeleteLocation(location) }) { Text("削除") }
