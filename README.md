@@ -59,7 +59,7 @@ gradle assembleDebug
   - 観測から20分以内だけを`実況値`として採用し、観測所名、観測時刻、地点からの距離を表示
   - アメダス対象外の海外地点、10km以内・標高差100m以内に正常観測所がない地点、取得失敗時はモデル推定値へフォールバック
 - 複数モデルによる気温予報
-  - Open-Meteoから`JMA Seamless`、`ECMWF IFS 0.25°`、`GFS Seamless`の時間別気温を同時取得
+  - Open-Meteoから`JMA Seamless`、`ECMWF IFS 0.25°`、`GFS Seamless`の時間別気温を同時取得（日本の地点）。ヨーロッパは`ICON Seamless`（ドイツ気象局）・ECMWF・`Météo-France Seamless`、北米は`GFS Seamless`・ECMWF・`GEM Seamless`、その他はECMWF・ICON・GFSを使う
   - 5℃を超える外れ値を除外し、モデル中央値または誤差重み付き統合値を時間別・日別・現在推定へ共通利用
   - アメダス実況との差で直近予報を補正し、補正量は18時間で減衰
   - 各モデルの予報を後日のアメダス実況と端末内で継続比較し、3標本以上から地点・予報時間帯別のMAEとバイアスを統合重みへ反映
