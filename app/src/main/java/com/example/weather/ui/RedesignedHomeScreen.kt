@@ -2,14 +2,18 @@ package com.example.weather.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -30,13 +34,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -47,7 +55,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
@@ -55,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,12 +71,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -100,13 +114,10 @@ import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.isRaining
-import com.example.weather.data.model.nextExpectedPrecipitation
-import com.example.weather.data.model.outlook
 import com.example.weather.data.model.radarObservationStatus
 import com.example.weather.data.model.rainDisplay
 import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.shortName
-import com.example.weather.data.model.weatherIcon
 import com.example.weather.data.model.weatherLabel
 import java.time.Instant
 import java.time.LocalDateTime
@@ -115,20 +126,16 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val RedesignBlue = Color(0xFF5BA2FF)
+private val RedesignBlue = Color(0xFF9EDFFF)
 private val RedesignText = Color(0xFFF2F7FC)
 private val RedesignMuted = Color(0xFFC0D2E4)
-private val RedesignCard = Color(0xFF121A24)
-private val RedesignChip = Color(0xFF1A2737)
 private val RedesignSoftBlue = Color(0xFF17283B)
-private val RedesignGreen = Color(0xFF55D58A)
-private val RedesignPurple = Color(0xFFA99BFF)
 private val RedesignRed = Color(0xFFFF7D70)
-private val RedesignWarm = Color(0xFFFFB86B)
-private val RedesignLow = Color(0xFF8FB5FF)
+private val RedesignWarm = Color(0xFFFFD1AF)
+private val RedesignLow = Color(0xFFACD9FF)
 private val RedesignGray = Color(0xFFB4C2D0)
 private val RedesignTrack = Color(0xFF223042)
-private val RedesignDivider = Color(0xFF1F2B3A)
+private val RedesignDivider = Color(0x20FFFFFF)
 
 @Composable
 fun RedesignedHomeScreen(
@@ -163,7 +170,7 @@ fun RedesignedHomeScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 RedesignHeader(
@@ -219,11 +226,13 @@ fun RedesignedHomeScreen(
                     }
 
                 item { HeroSection(snapshot, nowMillis, openPreview) }
+                val rain = snapshot.rainDisplay(nowMillis)
+                if (rain.showPanel) item { RainPanel(snapshot, nowMillis, rain) }
                 item { HourlySection(snapshot) }
                 item { TodayTomorrowSection(snapshot) { selectedDay = it } }
                 // Rain radar sits between today/tomorrow and the 2-week outlook, and only
                 // earns its space when rain is falling or due within 3 hours.
-                if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
+                if (rain.showRadar) item { RadarSection(snapshot) }
                 item { TwoWeekSection(snapshot) { selectedDay = it } }
                 item { MetricsSection(snapshot) }
                 item { SourcesSection(snapshot) }
@@ -274,7 +283,11 @@ fun RedesignedHomeScreen(
             title = { Text("${day.date} の予報") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${weatherIcon(day.weatherCode)} ${weatherLabel(day.weatherCode)}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ForecastIcon(day.weatherCode, Modifier.size(32.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(weatherLabel(day.weatherCode), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
                     Text("最高 ${day.maxTemperatureC.tempText()} / 最低 ${day.minTemperatureC.tempText()}")
                     Text("降水確率 ${day.maxPrecipitationProbability?.let { "$it%" } ?: "--"} / 雨量 ${day.precipitationSumMm.mmText()}")
                 }
@@ -293,71 +306,63 @@ private fun RedesignHeader(
     onLocations: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.selectedLocation.isDeviceLocation()) {
-                        Icon(Icons.Outlined.MyLocation, "現在地", tint = RedesignBlue, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                    }
-                    Text(
-                        rememberDisplayPlaceName(state.selectedLocation),
-                        color = RedesignText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    if (state.isRefreshing) "更新中…" else "更新 ${freshnessText(state.snapshot?.updatedAtMillis)}",
-                    color = RedesignMuted,
-                    fontSize = 12.sp,
-                )
-            }
-            HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え") }
+    val location = state.selectedLocation
+    val name = rememberDisplayPlaceName(location)
+    val actions: @Composable () -> Unit = {
+        Row {
+            HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え", Modifier.size(20.dp)) }
             HeaderButton(onRefresh, enabled = !state.isRefreshing) {
                 if (state.isRefreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = RedesignBlue)
-                else Icon(Icons.Outlined.Refresh, "更新")
+                else Icon(Icons.Outlined.Refresh, "更新", Modifier.size(20.dp))
             }
-            HeaderButton(onSettings) { Icon(Icons.Outlined.Settings, "設定") }
-            HeaderButton(onLocations) { Icon(Icons.Outlined.Add, "地点を追加・管理") }
+            HeaderButton(onSettings) { Icon(Icons.Outlined.Settings, "設定", Modifier.size(20.dp)) }
+            HeaderButton(onLocations) { Icon(Icons.Outlined.Add, "地点を追加・管理", Modifier.size(20.dp)) }
         }
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.savedLocations) { location ->
-                val selected = location.sameSavedPlaceAs(state.selectedLocation)
-                Row(
-                    Modifier
-                        .widthIn(max = 160.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (selected) RedesignBlue else RedesignChip)
-                        .clickable { onSelectLocation(location) }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (location.isDeviceLocation()) {
-                        Icon(
-                            Icons.Outlined.MyLocation,
-                            null,
-                            tint = if (selected) Color.White else RedesignBlue,
-                            modifier = Modifier.size(14.dp),
+    }
+    Column {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < 192.dp + with(LocalDensity.current) { 100.sp.toDp() }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.LocationOn, if (location.isDeviceLocation()) "現在地" else null,
+                                Modifier.size(16.dp), tint = RedesignText)
+                            Spacer(Modifier.width(4.dp))
+                            Text(name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                fontSize = if (stacked) 18.sp else 21.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            if (state.isRefreshing) "更新中…" else "更新 ${freshnessText(state.snapshot?.updatedAtMillis)}",
+                            color = RedesignMuted, fontSize = 12.sp,
                         )
-                        Spacer(Modifier.width(5.dp))
                     }
+                    if (!stacked) actions()
+                }
+                if (stacked) Box(Modifier.align(Alignment.End)) { actions() }
+            }
+        }
+        val tabs = rememberLazyListState()
+        val selectedIndex = state.savedLocations.indexOfFirst { it.sameSavedPlaceAs(location) }
+        LaunchedEffect(selectedIndex) {
+            if (selectedIndex >= 0) tabs.scrollToItem(selectedIndex)
+        }
+        LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(state.savedLocations) { place ->
+                val selected = place.sameSavedPlaceAs(location)
+                Box(
+                    Modifier.selectable(selected, role = Role.Tab) { onSelectLocation(place) }
+                        .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        location.shortName(),
-                        color = if (selected) Color.White else RedesignText,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        place.shortName(), color = Color.White.copy(alpha = if (selected) 1f else .75f),
+                        fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.padding(vertical = 10.dp), maxLines = 1,
                     )
+                    if (selected) Spacer(Modifier.align(Alignment.BottomCenter).width(24.dp).height(2.dp)
+                        .background(RedesignBlue, RoundedCornerShape(2.dp)))
                 }
             }
         }
@@ -369,10 +374,10 @@ private fun HeaderButton(onClick: () -> Unit, enabled: Boolean = true, content: 
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(48.dp),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = Color.Transparent,
-            contentColor = RedesignText,
+            contentColor = Color.White,
             disabledContainerColor = Color.Transparent,
             disabledContentColor = RedesignMuted,
         ),
@@ -384,13 +389,19 @@ private fun HeaderButton(onClick: () -> Unit, enabled: Boolean = true, content: 
 // Shared section chrome
 // ---------------------------------------------------------------------------
 
+private val panelShape = RoundedCornerShape(22.dp)
+private val panelTint = Brush.verticalGradient(listOf(Color(0xA3102135), Color(0xC2081526)))
+
+private fun Modifier.glassPanel() = clip(panelShape)
+    .background(panelTint)
+    .border(0.7.dp, Color.White.copy(alpha = .14f), panelShape)
+
 @Composable
 private fun SectionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(RedesignCard.copy(alpha = 0.64f))
+            .glassPanel()
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -398,16 +409,22 @@ private fun SectionCard(modifier: Modifier = Modifier, content: @Composable Colu
 }
 
 @Composable
-private fun SectionTitle(title: String, subtitle: String? = null, trailing: String? = null) {
+private fun SectionTitle(title: String, subtitle: String? = null, trailing: String? = null, clock: Boolean = false) {
+    val stackSubtitle = LocalDensity.current.fontScale > 1.2f
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            subtitle?.let { Text(it, color = RedesignMuted, fontSize = 11.sp) }
+        if (clock) {
+            Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp).align(Alignment.CenterVertically), tint = RedesignBlue)
+            Spacer(Modifier.width(7.dp))
         }
-        trailing?.let { Text(it, color = RedesignMuted, fontSize = 11.sp) }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = RedesignText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            subtitle?.let { Text(it, color = RedesignMuted, fontSize = 11.sp) }
+            if (stackSubtitle && trailing != null) Text(trailing, color = RedesignMuted, fontSize = 11.sp)
+        }
+        if (!stackSubtitle && trailing != null) Text(trailing, color = RedesignMuted, fontSize = 11.sp)
     }
 }
 
@@ -418,82 +435,65 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 @Composable
 private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview: () -> Unit) {
     val today = snapshot.forecastDays().firstOrNull()
+    val temperature = snapshot.current.temperatureC?.roundToInt()?.toString() ?: "--"
+    val shadow = TextStyle(shadow = Shadow(Color(0xCC000B19), Offset(0f, 3f), 12f))
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.verticalGradient(listOf(Color(0x8C17375D), Color(0xB30F2138))))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    snapshot.current.temperatureC?.roundToInt()?.let { "$it°" } ?: "--°",
-                    color = RedesignText,
-                    fontSize = 88.sp,
-                    fontWeight = FontWeight.Light,
-                    lineHeight = 92.sp,
-                )
-                Text(
-                    "体感 ${snapshot.current.apparentTemperatureC.tempText()}",
-                    color = RedesignText.copy(alpha = 0.9f),
-                    fontSize = 14.sp,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = openPreview) {
-                    Text("天気プレビュー", color = RedesignText, fontSize = 13.sp)
-                }
-                Text(
-                    snapshot.effectiveCurrentWeatherLabel(nowMillis),
-                    color = RedesignText,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.End,
-                )
-                today?.let {
-                    Spacer(Modifier.height(4.dp))
-                    Row {
-                        Text("最高 ", color = RedesignMuted, fontSize = 13.sp)
-                        Text(it.maxTemperatureC.tempText(), color = RedesignWarm, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("  最低 ", color = RedesignMuted, fontSize = 13.sp)
-                        Text(it.minTemperatureC.tempText(), color = RedesignLow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Reserve equal shoulders so the degree sign never shifts the reading.
+            val density = LocalDensity.current
+            val limit = with(density) { (maxWidth / (temperature.length * .61f + .8f)).toSp() }
+            val size = minOf(96f, limit.value).sp
+            val shoulder = with(density) { (size * .4f).toDp() }
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                Spacer(Modifier.width(shoulder))
+                Text(temperature, color = Color.White, fontWeight = FontWeight.Thin,
+                    fontSize = size, lineHeight = size * 1.06f, style = shadow, maxLines = 1)
+                Text("°", Modifier.width(shoulder).padding(top = shoulder * .25f), color = Color.White,
+                    fontWeight = FontWeight.Light, fontSize = size * .43f, style = shadow)
             }
         }
-        Text(
-            temperatureSourceText(snapshot),
-            color = RedesignMuted,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
+            Modifier.clickable(role = Role.Button, onClickLabel = "天気プレビューを開く", onClick = openPreview)
+                .heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(20.dp))
+            Text(snapshot.effectiveCurrentWeatherLabel(nowMillis), color = Color.White, fontSize = 20.sp,
+                modifier = Modifier.weight(1f, fill = false), style = shadow, textAlign = TextAlign.Center)
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = RedesignText.copy(alpha = .78f))
+        }
+        val details = listOfNotNull(
+            "体感 ${snapshot.current.apparentTemperatureC.tempText()}",
+            today?.let { "最高 ${it.maxTemperatureC.tempText()}" },
+            today?.let { "最低 ${it.minTemperatureC.tempText()}" },
         )
-        RainPanel(snapshot, nowMillis, snapshot.rainDisplay(nowMillis))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        ) {
+            details.forEach { Text(it, color = RedesignText, fontSize = 15.sp, style = shadow) }
+        }
+        Text(temperatureSourceText(snapshot), Modifier.padding(top = 6.dp), color = Color(0xFFD8E6F2),
+            fontSize = 11.sp, style = shadow, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long, display: RainDisplay) {
-    if (!display.showPanel) return
     val radar = snapshot.freshRadarPrecipitation(nowMillis)
     val nowcast = snapshot.freshRadarNowcast(nowMillis)
     val nextRain = display.nextRain
 
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF0A1626).copy(alpha = 0.55f))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().glassPanel().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (display.showNow) {
             val radarRaining = radar?.isRaining() == true
             RainRow(
-                badge = "☔",
-                badgeColor = RedesignRed,
                 title = if (radarRaining) "いま ${radar!!.intensityLabel()}" else "いま 雨（予報）",
                 detail = if (radarRaining) {
                     "気象庁レーダー ${radarClockText(radar!!.observedAtMillis, snapshot)}観測 ・ " +
@@ -508,8 +508,6 @@ private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long, display: RainD
 
         if (nextRain != null && !nextRain.isCurrent) {
             RainRow(
-                badge = "☂",
-                badgeColor = RedesignPurple,
                 title = if (nextRain.source == PrecipitationSource.NOWCAST) {
                     "${clockText(nextRain.time)}ごろ ${RadarPrecipitation(nextRain.amountMm, 0L).intensityLabel()}が降り出す見込み"
                 } else {
@@ -529,18 +527,13 @@ private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long, display: RainD
 }
 
 @Composable
-private fun RainRow(badge: String, badgeColor: Color, title: String, detail: String) {
+private fun RainRow(title: String, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(34.dp).clip(CircleShape).background(badgeColor.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(badge, color = badgeColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        }
+        ForecastIcon(61, Modifier.size(30.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(detail, color = RedesignMuted, fontSize = 11.sp, maxLines = 2)
+            Text(detail, color = RedesignMuted, fontSize = 11.sp)
         }
     }
 }
@@ -554,7 +547,7 @@ private fun NowcastStrip(nowcast: RadarNowcast, snapshot: WeatherSnapshot, nowMi
         .take(12)
     if (steps.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("この先1時間の雨（気象庁ナウキャスト）", color = RedesignMuted, fontSize = 11.sp)
+        Text("1時間 · 気象庁ナウキャスト", color = RedesignMuted, fontSize = 11.sp)
         Row(
             Modifier.fillMaxWidth().height(34.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -563,24 +556,22 @@ private fun NowcastStrip(nowcast: RadarNowcast, snapshot: WeatherSnapshot, nowMi
             steps.forEach { step ->
                 val intensity = step.intensityLowerBoundMmPerHour
                 val fraction = HomePresentation.nowcastBarFraction(intensity)
-                val (barHeight, barColor) = when {
-                    intensity == null -> 34.dp to RedesignGray.copy(alpha = 0.18f)
-                    fraction == 0f -> 3.dp to RedesignGray.copy(alpha = 0.35f)
-                    else -> (34.dp * fraction) to RedesignBlue
+                val bar = Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).semantics {
+                    val value = intensity?.let { "${formatNumber(it)}mm/h" } ?: "欠測"
+                    contentDescription = "${radarClockText(step.validAtMillis, snapshot)} $value"
                 }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(barHeight)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(barColor),
-                )
+                Box(when {
+                    intensity == null -> bar.height(34.dp).background(RedesignGray.copy(alpha = .18f))
+                    fraction == 0f -> bar.height(2.dp).background(RedesignGray.copy(alpha = .55f))
+                    else -> bar.height((34.dp * fraction).coerceAtLeast(5.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFFACF1FF), Color(0xFF459EFF))))
+                })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(radarClockText(steps.first().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
             if (steps.any { it.intensityLowerBoundMmPerHour == null }) {
-                Text("灰色 = 取得できなかった時間", color = RedesignMuted, fontSize = 10.sp)
+                Text("灰色の棒は欠測", color = RedesignMuted, fontSize = 10.sp)
             }
             Text(radarClockText(steps.last().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
         }
@@ -638,7 +629,10 @@ private fun RadarLegend(modifier: Modifier = Modifier) {
 // 3. Hourly forecast + temperature graph
 // ---------------------------------------------------------------------------
 
-private val HourCellWidth = 56.dp
+internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
+    val columns = (available / minimum).coerceAtLeast(1)
+    return available / columns
+}
 
 @Composable
 private fun HourlySection(snapshot: WeatherSnapshot) {
@@ -660,47 +654,60 @@ private fun HourlySection(snapshot: WeatherSnapshot) {
             }
         }
     SectionCard {
-        SectionTitle("1時間ごとの予報", trailing = "気温・降水確率")
+        SectionTitle("1時間ごとの予報", trailing = "気温・降水確率", clock = true)
         if (hours.isEmpty()) {
             Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
             return@SectionCard
         }
-        Column(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp),
-        ) {
-            Row {
-                hours.forEachIndexed { index, hour ->
-                    Column(
-                        Modifier.width(HourCellWidth),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            if (index == 0) "今" else hourLabel(hour.time),
-                            color = if (index == 0) RedesignBlue else RedesignMuted,
-                            fontSize = 12.sp,
-                            fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                        )
-                        Text(weatherIcon(hour.weatherCode), fontSize = 24.sp)
+        val days = snapshot.forecastDays().associateBy { it.date }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+            val density = LocalDensity.current
+            // Size from the actual label font, including Android nonlinear font scaling.
+            val minimum = with(density) { maxOf(48.dp.roundToPx(), (12.sp.toPx() * 4.35f).roundToInt()) }
+            val cellPx = hourlyCellPixels(constraints.maxWidth, minimum)
+            val cell = with(density) { cellPx.toDp() }
+            val viewport = cell * (constraints.maxWidth / cellPx.coerceAtLeast(1))
+            val graphHeight = with(density) { 56.dp + 20.sp.toDp() }
+            Column(
+                Modifier.width(viewport).align(Alignment.Center).horizontalScroll(rememberScrollState())
+                    .drawBehind {
+                        drawRoundRect(Color(0x19C4EAFF), size = Size(cellPx.toFloat(), size.height),
+                            cornerRadius = CornerRadius(14.dp.toPx()))
+                    }
+                    .padding(vertical = 8.dp),
+            ) {
+                Row {
+                    hours.forEachIndexed { index, hour ->
+                        val local = if (index == 0) LocalDateTime.now(zone) else LocalDateTime.parse(hour.time)
+                        val day = days[local.toLocalDate().toString()]
+                        Column(
+                            Modifier.width(cell),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                if (index == 0) "今" else hourLabel(hour.time),
+                                color = if (index == 0) Color.White else RedesignMuted,
+                                fontSize = 12.sp,
+                                fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            ForecastIcon(hour.weatherCode, Modifier.size(26.dp),
+                                nightAt(local.toLocalTime(), day?.sunrise, day?.sunset))
+                        }
                     }
                 }
-            }
-            TemperatureGraph(
-                values = hours.map { it.temperatureC },
-                modifier = Modifier.width(HourCellWidth * hours.size).height(76.dp),
-            )
-            Row {
-                hours.forEach { hour ->
-                    Text(
-                        HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability),
-                        Modifier.width(HourCellWidth),
-                        color = RedesignBlue,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                    )
+                TemperatureGraph(
+                    values = hours.map { it.temperatureC },
+                    modifier = Modifier.width(cell * hours.size).height(graphHeight),
+                )
+                Row {
+                    hours.forEach { hour ->
+                        Text(
+                            HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability),
+                            Modifier.width(cell), color = RedesignBlue, fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
@@ -723,8 +730,8 @@ private fun TemperatureGraph(values: List<Double?>, modifier: Modifier) {
     val min = known.min()
     val max = known.max()
     Canvas(modifier) {
-        val cell = HourCellWidth.toPx()
-        val top = 24.dp.toPx()
+        val cell = size.width / values.size
+        val top = 20.sp.toPx() + 5.dp.toPx()
         val bottom = size.height - 8.dp.toPx()
         fun pointAt(index: Int, value: Double) = Offset(
             x = cell * index + cell / 2f,
@@ -736,15 +743,14 @@ private fun TemperatureGraph(values: List<Double?>, modifier: Modifier) {
                 previous = null
             } else {
                 val point = pointAt(index, value)
-                previous?.let { drawLine(RedesignWarm, it, point, 2.5.dp.toPx(), cap = StrokeCap.Round) }
+                previous?.let { drawLine(RedesignWarm, it, point, 1.35.dp.toPx(), cap = StrokeCap.Round) }
                 previous = point
             }
         }
         values.forEachIndexed { index, value ->
             if (value != null) {
                 val point = pointAt(index, value)
-                drawCircle(RedesignWarm, radius = 3.5.dp.toPx(), center = point)
-                drawCircle(RedesignCard, radius = 1.6.dp.toPx(), center = point)
+                drawCircle(RedesignWarm, radius = 2.25.dp.toPx(), center = point)
                 val layout = measurer.measure(HomePresentation.temperatureLabel(value), labelStyle)
                 drawText(
                     layout,
@@ -760,17 +766,26 @@ private fun TemperatureGraph(values: List<Double?>, modifier: Modifier) {
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun AdaptiveTiles(content: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = Arrangement.spacedBy(12.dp)
+        if (maxWidth < with(LocalDensity.current) { 304.sp.toDp() }) {
+            Column(verticalArrangement = gap) { content(Modifier.fillMaxWidth()) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) { content(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
 private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
     val days = snapshot.forecastDays().take(2)
     if (days.isEmpty()) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    AdaptiveTiles { tile ->
         days.forEachIndexed { index, day ->
             val dayHours = snapshot.hourly.filter { it.time.startsWith(day.date) }
             Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(RedesignCard.copy(alpha = 0.64f))
+                tile.glassPanel()
                     .clickable { onClick(day) }
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -784,7 +799,7 @@ private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeath
                             fontSize = 11.sp,
                         )
                     }
-                    Text(weatherIcon(day.weatherCode), fontSize = 32.sp)
+                    ForecastIcon(day.weatherCode, Modifier.size(34.dp))
                 }
                 Text(weatherLabel(day.weatherCode), color = RedesignMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -799,7 +814,6 @@ private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeath
                 )
             }
         }
-        if (days.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
@@ -815,55 +829,70 @@ private fun TwoWeekSection(snapshot: WeatherSnapshot, onClick: (DailyWeather) ->
     val periodMax = days.mapNotNull { it.maxTemperatureC }.maxOrNull()
     SectionCard {
         SectionTitle("この先2週間", trailing = "8日目以降は参考")
-        Column {
-            days.forEachIndexed { index, day ->
-                val lowConfidence = index >= 6
-                val rowModifier = if (lowConfidence) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { onClick(day) }
-                val weekendColor = when (HomePresentation.weekendKind(day.date)) {
-                    1 -> RedesignLow
-                    2 -> RedesignRed
-                    else -> RedesignText
-                }
-                Row(
-                    rowModifier.alpha(if (lowConfidence) 0.6f else 1f).padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.width(44.dp)) {
-                        Text(HomePresentation.weekdayLabel(day.date), color = weekendColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(HomePresentation.shortDate(day.date), color = RedesignMuted, fontSize = 10.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < with(LocalDensity.current) { 290.sp.toDp() }
+            Column {
+                days.forEachIndexed { index, day ->
+                    val lowConfidence = index >= 6
+                    val rowModifier = if (lowConfidence) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clickable { onClick(day) }
+                    val weekendColor = when (HomePresentation.weekendKind(day.date)) {
+                        1 -> RedesignLow
+                        2 -> RedesignRed
+                        else -> RedesignText
                     }
-                    Text(weatherIcon(day.weatherCode), Modifier.width(36.dp), fontSize = 22.sp)
-                    Text(
-                        if (lowConfidence) "参考" else day.maxPrecipitationProbability?.let { "$it%" } ?: "--",
-                        Modifier.width(40.dp),
-                        color = if (lowConfidence) RedesignMuted else RedesignBlue,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        day.minTemperatureC.tempText(),
-                        Modifier.width(36.dp),
-                        color = RedesignLow,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.End,
-                    )
-                    TemperatureRangeBar(
-                        low = day.minTemperatureC,
-                        high = day.maxTemperatureC,
-                        periodMin = periodMin,
-                        periodMax = periodMax,
-                        modifier = Modifier.weight(1f).height(6.dp).padding(horizontal = 10.dp),
-                    )
-                    Text(
-                        day.maxTemperatureC.tempText(),
-                        Modifier.width(36.dp),
-                        color = RedesignWarm,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                    )
-                }
-                if (index != days.lastIndex) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RedesignDivider)
+                    val row = rowModifier.alpha(if (lowConfidence) 0.6f else 1f)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                    val summary: @Composable () -> Unit = {
+                        Column(Modifier.width(with(LocalDensity.current) { 44.sp.toDp() })) {
+                            Text(HomePresentation.weekdayLabel(day.date), color = weekendColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(HomePresentation.shortDate(day.date), color = RedesignMuted, fontSize = 10.sp)
+                        }
+                        ForecastIcon(day.weatherCode, Modifier.padding(end = 10.dp).size(26.dp))
+                        Text(
+                            if (lowConfidence) "参考" else day.maxPrecipitationProbability?.let { "$it%" } ?: "--",
+                            Modifier.width(with(LocalDensity.current) { 40.sp.toDp() }),
+                            color = if (lowConfidence) RedesignMuted else RedesignBlue,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    val temperatures: @Composable RowScope.() -> Unit = {
+                        Text(
+                            day.minTemperatureC.tempText(),
+                            Modifier.width(with(LocalDensity.current) { 38.sp.toDp() }),
+                            color = RedesignLow,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.End,
+                        )
+                        TemperatureRangeBar(
+                            low = day.minTemperatureC,
+                            high = day.maxTemperatureC,
+                            periodMin = periodMin,
+                            periodMax = periodMax,
+                            modifier = Modifier.weight(1f).height(6.dp).padding(horizontal = 10.dp),
+                        )
+                        Text(
+                            day.maxTemperatureC.tempText(),
+                            Modifier.width(with(LocalDensity.current) { 38.sp.toDp() }),
+                            color = RedesignWarm,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    if (stacked) {
+                        Column(row) {
+                            Row(verticalAlignment = Alignment.CenterVertically) { summary() }
+                            Row(verticalAlignment = Alignment.CenterVertically, content = temperatures)
+                        }
+                    } else {
+                        Row(row, verticalAlignment = Alignment.CenterVertically) {
+                            summary()
+                            temperatures()
+                        }
+                    }
+                    if (index != days.lastIndex) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RedesignDivider)
+                    }
                 }
             }
         }
@@ -895,40 +924,46 @@ private fun TemperatureRangeBar(low: Double?, high: Double?, periodMin: Double?,
 @Composable
 private fun MetricsSection(snapshot: WeatherSnapshot) {
     val current = snapshot.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    AdaptiveTiles { tile ->
         MetricTile(
+            symbol = MetricSymbol.HUMIDITY,
             label = "湿度",
             value = current.humidityPercent?.let { "$it%" } ?: "--",
             detail = "相対湿度",
-            modifier = Modifier.weight(1f),
+            modifier = tile,
         )
         MetricTile(
+            symbol = MetricSymbol.WIND,
             label = "風",
             value = current.windSpeedKmh?.let { "${formatNumber(it / 3.6)}m/s" } ?: "--",
             detail = HomePresentation.windDirectionLabel(current.windDirectionDeg)?.let { "${it}の風" } ?: "風向 --",
-            modifier = Modifier.weight(1f),
+            modifier = tile,
         )
         MetricTile(
+            symbol = MetricSymbol.PRESSURE,
             label = "気圧",
             value = current.pressureHpa?.roundToInt()?.let { "$it" } ?: "--",
             detail = "hPa（海面）",
-            modifier = Modifier.weight(1f),
+            modifier = tile,
         )
     }
 }
 
 @Composable
-private fun MetricTile(label: String, value: String, detail: String, modifier: Modifier) {
+private fun MetricTile(symbol: MetricSymbol, label: String, value: String, detail: String, modifier: Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(RedesignCard.copy(alpha = 0.64f))
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .glassPanel()
+            .padding(horizontal = 10.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, color = RedesignMuted, fontSize = 12.sp)
-        Text(value, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1)
-        Text(detail, color = RedesignMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MetricIcon(symbol, Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = RedesignMuted, fontSize = 12.sp)
+        }
+        Text(value, color = RedesignText, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text(detail, color = RedesignMuted, fontSize = 10.sp)
     }
 }
 

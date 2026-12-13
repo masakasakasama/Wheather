@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -40,7 +41,9 @@ internal fun WeatherStage(live: WeatherScene, content: @Composable (() -> Unit) 
             )
         }
         if (preview == null) {
-            Box(Modifier.matchParentSize().background(Color(0x66030B18)))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
+            )))
             content { preview = live }
         } else {
             BackHandler { preview = null }
