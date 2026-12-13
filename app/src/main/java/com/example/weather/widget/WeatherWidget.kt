@@ -39,13 +39,12 @@ import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.today
 import com.example.weather.data.model.weatherIcon
-import com.example.weather.data.model.weatherLabel
+import com.example.weather.data.model.forecastZoneId
 import com.example.weather.ui.formatHourMinute
 import com.example.weather.ui.nextRainText
 import com.example.weather.ui.nextHours
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class WeatherWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(
@@ -114,102 +113,25 @@ private fun EmptyWidget(selectedLocationName: String, modifier: GlanceModifier) 
 @androidx.compose.runtime.Composable
 private fun WeatherSquareWidgetContent(selectedLocationName: String, snapshot: WeatherSnapshot?) {
     val size = LocalSize.current
-    val modifier = GlanceModifier
-        .fillMaxSize()
-        .background(ColorProvider(Color(0xFF121416)))
-        .clickable(actionStartActivity<MainActivity>())
-        .padding(horizontal = 9.dp, vertical = 7.dp)
+    val modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())
     if (snapshot == null) {
-        EmptyWidget(selectedLocationName, modifier)
+        EmptyWidget(selectedLocationName, modifier.background(Color(0xFF102135)).padding(10.dp))
         return
     }
-
-    val compact = size.height < 135.dp
-    val days = snapshot.forecastDays().take(2)
-    val dayWidth = ((size.width.value - 18f) / 2f).dp
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            "📍 ${snapshot.location.name.substringBefore(" (")}",
-            style = widgetText(if (compact) 11 else 13, bold = true),
-            maxLines = 1,
-        )
-        Spacer(GlanceModifier.height(if (compact) 2.dp else 4.dp))
-        Row(GlanceModifier.fillMaxWidth()) {
-            days.forEachIndexed { index, day ->
-                val dayHours = snapshot.hourly.filter { it.time.take(10) == day.date }
-                SquareForecastDay(
-                    relativeLabel = if (index == 0) "今日" else "明日",
-                    date = day.date,
-                    icon = weatherIcon(day.weatherCode),
-                    weatherName = weatherLabel(day.weatherCode),
-                    high = day.maxTemperatureC,
-                    low = day.minTemperatureC,
-                    probability = day.effectiveMaxProbability(dayHours),
-                    compact = compact,
-                    modifier = GlanceModifier.width(dayWidth),
-                )
-            }
-        }
-        if (!compact) {
-            Spacer(GlanceModifier.height(3.dp))
-            Text(
-                "${temperatureSourceLabel(snapshot)} ・ 更新 ${formatHourMinute(snapshot.updatedAtMillis)}",
-                style = widgetText(9, muted = true),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun SquareForecastDay(
-    relativeLabel: String,
-    date: String,
-    icon: String,
-    weatherName: String,
-    high: Double?,
-    low: Double?,
-    probability: Int?,
-    compact: Boolean,
-    modifier: GlanceModifier,
-) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            "$relativeLabel ${formatWidgetDate(date)}",
-            style = widgetText(if (compact) 10 else 12, bold = true),
-            maxLines = 1,
-        )
-        Text(icon, style = widgetText(if (compact) 32 else 43), maxLines = 1)
-        if (!compact) {
-            Text(
-                weatherName,
-                style = widgetText(10, bold = true),
-                maxLines = 1,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${high?.roundText() ?: "--"}°",
-                style = widgetText(if (compact) 13 else 16, bold = true, color = Color(0xFFFF665E)),
-            )
-            Spacer(GlanceModifier.width(5.dp))
-            Text(
-                "${low?.roundText() ?: "--"}°",
-                style = widgetText(if (compact) 13 else 16, bold = true, color = Color(0xFF6FA8FF)),
-            )
-        }
-        Text(
-            "💧 ${probability.percentText()}",
-            style = widgetText(if (compact) 11 else 14),
-            maxLines = 1,
-        )
-    }
+    val date = LocalDate.now(snapshot.forecastZoneId())
+    val halves = summarizeDay(snapshot.hourly, date)
+    val place = snapshot.location.name.substringBefore(" (")
+    val updated = java.time.Instant.ofEpochMilli(snapshot.updatedAtMillis)
+        .atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("HH:mm"))
+    val card = dayCard(place, date, halves, updated, size.width.value, size.height.value)
+    androidx.glance.Image(
+        provider = androidx.glance.ImageProvider(card),
+        contentDescription = "$place $date " + halves.joinToString("、") {
+            "${it.title} ${it.condition} ${it.range} 最大降水確率 ${it.rain}"
+        } + " 更新 $updated",
+        modifier = modifier,
+        contentScale = androidx.glance.layout.ContentScale.FillBounds,
+    )
 }
 
 @androidx.compose.runtime.Composable
@@ -304,11 +226,6 @@ private fun temperatureSourceLabel(snapshot: WeatherSnapshot): String {
         "推定 ${source.modelCount.coerceAtLeast(1)}モデル"
     }
 }
-
-private fun formatWidgetDate(date: String): String =
-    runCatching {
-        LocalDate.parse(date).format(DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPANESE))
-    }.getOrDefault(date.takeLast(5))
 
 private fun Double.roundText(): String = "%.0f".format(this)
 private fun Double.oneDecimal(): String = "%.1f".format(this)

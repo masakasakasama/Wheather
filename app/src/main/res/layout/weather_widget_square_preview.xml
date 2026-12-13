@@ -2,16 +2,16 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#121416"
+    android:background="#122840"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="6dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:maxLines="1"
-        android:text="📍 現在地"
+        android:text="現在地　7/28"
         android:textColor="#F4F4F4"
         android:textSize="13sp"
         android:textStyle="bold" />
@@ -27,9 +27,9 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="今日 7/28(火)&#10;🌧️&#10;雨&#10;30°  21°&#10;💧 60%"
+            android:text="午前&#10;☀️&#10;21–27°&#10;降水 10%"
             android:textColor="#F4F4F4"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -37,9 +37,9 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="明日 7/29(水)&#10;🌤️&#10;晴れ時々くもり&#10;35°  25°&#10;💧 40%"
+            android:text="午後&#10;🌧️&#10;24–30°&#10;降水 70%"
             android:textColor="#F4F4F4"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
