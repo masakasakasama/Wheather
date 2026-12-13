@@ -439,7 +439,7 @@ private fun HeroSection(snapshot: WeatherSnapshot) {
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(weatherIcon(code), fontSize = 56.sp)
+                WeatherGlobe(code)
                 Text(
                     snapshot.effectiveCurrentWeatherLabel(nowMillis),
                     color = RedesignText,
