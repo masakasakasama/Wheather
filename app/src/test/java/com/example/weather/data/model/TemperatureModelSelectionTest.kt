@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-class TemperatureModelsTest {
+class TemperatureModelSelectionTest {
     @Test
     fun japanUsesJma() {
         val ids = temperatureModelsFor(WeatherLocation("東京", 35.68, 139.76, "JP")).map { it.apiId }

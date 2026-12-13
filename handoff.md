@@ -15,7 +15,7 @@ GitHub Actionsでdebug APKをビルドし、`latest-debug` Releaseへ上書き�
 
 ## これまでの作業内容
 
-- 2026-12-13 気温の統合に使う予報モデルを地域で切り替え（`TemperatureModels.kt`）。
+- 2026-12-13 気温の統合に使う予報モデルを地域で切り替え（`TemperatureModelSelection.kt`）。
   - 日本：気象庁・ECMWF・NOAA GFS（従来どおり）。ヨーロッパ：ドイツ気象局ICON（ドイツはICON-D2 2km）・ECMWF・フランス気象局。北米：NOAA GFS・ECMWF・カナダ気象局GEM。その他：ECMWF・ICON・GFS。
   - 海外地点では「観測所なし」ではなく「予報モデルの推定値・観測値の補正は日本の地点のみ」と表示。天気・降水は従来どおりOpen-Meteo Best Match（ドイツではICON-D2が選ばれる）。
 - 2026-12-13 世界の地点検索で綴り違い（例：`hiderberg`→ハイデルベルク）でも候補が出るように変更。

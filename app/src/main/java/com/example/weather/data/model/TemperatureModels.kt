@@ -1,33 +1,104 @@
 package com.example.weather.data.model
 
-/** An Open-Meteo model used for the temperature consensus. */
-data class TemperatureModelDefinition(
-    val apiId: String,
-    val displayName: String,
-)
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-/**
- * The three models to combine for [location]: the national weather service that runs
- * the high-resolution model for that region, plus strong global models.
- * JMA is only used in Japan; Europe uses DWD ICON (ICON-D2 2 km over Germany) and
- * Météo-France; North America uses NOAA GFS/HRRR and Canada's GEM.
- */
-fun temperatureModelsFor(location: WeatherLocation): List<TemperatureModelDefinition> = when {
-    location.isInJapan() -> listOf(Jma, Ecmwf, Gfs)
-    location.isInEurope() -> listOf(DwdIcon, Ecmwf, MeteoFrance)
-    location.isInNorthAmerica() -> listOf(Gfs, Ecmwf, Gem)
-    else -> listOf(Ecmwf, DwdIcon, Gfs)
+@Serializable
+enum class CurrentTemperatureKind {
+    OBSERVATION,
+    MODEL_ESTIMATE,
 }
 
-private val Jma = TemperatureModelDefinition("jma_seamless", "気象庁")
-private val Ecmwf = TemperatureModelDefinition("ecmwf_ifs025", "ECMWF")
-private val Gfs = TemperatureModelDefinition("gfs_seamless", "NOAA GFS")
-private val DwdIcon = TemperatureModelDefinition("icon_seamless", "ドイツ気象局ICON")
-private val MeteoFrance = TemperatureModelDefinition("meteofrance_seamless", "フランス気象局")
-private val Gem = TemperatureModelDefinition("gem_seamless", "カナダ気象局GEM")
+@Serializable
+data class CurrentTemperatureSource(
+    val kind: CurrentTemperatureKind = CurrentTemperatureKind.MODEL_ESTIMATE,
+    val provider: String = "予報モデル",
+    val stationId: String? = null,
+    val stationName: String? = null,
+    val distanceKm: Double? = null,
+    val dataTimeMillis: Long? = null,
+    val modelCount: Int = 1,
+    val rangeLowC: Double? = null,
+    val rangeHighC: Double? = null,
+)
 
-private fun WeatherLocation.isInEurope(): Boolean =
-    latitude in 34.0..72.0 && longitude in -25.0..45.0
+fun CurrentTemperatureSource.hasFreshObservation(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    val observedAt = dataTimeMillis ?: return false
+    val ageMillis = nowMillis - observedAt
+    return kind == CurrentTemperatureKind.OBSERVATION && ageMillis in -5 * 60 * 1000L..20 * 60 * 1000L
+}
 
-private fun WeatherLocation.isInNorthAmerica(): Boolean =
-    latitude in 14.0..72.0 && longitude in -170.0..-50.0
+@Serializable
+data class TemperatureForecastMetadata(
+    val modelNames: List<String> = emptyList(),
+    val generatedAtMillis: Long? = null,
+    val hasAdaptiveWeights: Boolean = false,
+    val verificationSampleCount: Int = 0,
+    val observationAnchored: Boolean = false,
+)
+
+data class TemperatureObservation(
+    val temperatureC: Double,
+    val stationId: String,
+    val stationName: String,
+    val distanceKm: Double,
+    val observedAtMillis: Long,
+)
+
+data class ModelTemperaturePoint(
+    val time: String,
+    val temperatureC: Double?,
+)
+
+data class ModelTemperatureSeries(
+    val modelId: String,
+    val displayName: String,
+    val points: List<ModelTemperaturePoint>,
+)
+
+data class MultiModelTemperatureForecast(
+    val models: List<ModelTemperatureSeries>,
+    val fetchedAtMillis: Long,
+)
+
+@Serializable
+data class ModelTemperatureSkill(
+    val verificationKey: String,
+    val modelId: String,
+    val leadBucket: String,
+    val sampleCount: Int = 0,
+    val meanAbsoluteErrorC: Double = 0.0,
+    val meanBiasC: Double = 0.0,
+    val lastEvaluatedAtMillis: Long = 0L,
+)
+
+@Serializable
+data class PendingTemperaturePrediction(
+    val verificationKey: String,
+    val modelId: String,
+    val validTimeMillis: Long,
+    val issuedAtMillis: Long,
+    val leadBucket: String,
+    val temperatureC: Double,
+)
+
+@Serializable
+data class TemperatureAccuracyState(
+    val skills: List<ModelTemperatureSkill> = emptyList(),
+    val pendingPredictions: List<PendingTemperaturePrediction> = emptyList(),
+)
+
+@Serializable
+data class AmedasStation(
+    val type: String? = null,
+    val elems: String? = null,
+    val lat: List<Double> = emptyList(),
+    val lon: List<Double> = emptyList(),
+    val alt: Double? = null,
+    @SerialName("kjName") val name: String = "",
+)
+
+@Serializable
+data class AmedasObservationValue(
+    val temp: List<Double?>? = null,
+)
