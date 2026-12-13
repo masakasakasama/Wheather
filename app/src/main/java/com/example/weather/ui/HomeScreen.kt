@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,7 @@ fun HourlyForecastTable(
                     fontSize = 11.sp,
                     fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                 )
-                Text(if (observedRain) "🌧️" else weatherIconCompat(hour.weatherCode), fontSize = 26.sp)
+                ForecastIcon(if (observedRain) 61 else hour.weatherCode, Modifier.size(34.dp))
                 Text(hour.temperatureC.temperatureText(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (observedRain) "観測" else hour.precipitationProbability.percentText(),
@@ -133,7 +134,7 @@ fun WeeklyRow(day: DailyWeather, dayHours: List<HourlyWeather>, onClick: () -> U
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(formatDateWithWeekday(day.date), modifier = Modifier.width(86.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(weatherIconCompat(day.weatherCode), fontSize = 26.sp)
+            ForecastIcon(day.weatherCode, Modifier.size(34.dp))
             Column(Modifier.weight(1f)) {
                 Text(weatherLabelCompat(day.weatherCode), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -162,7 +163,7 @@ fun DayDetailDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "${weatherIconCompat(day.weatherCode)} ${weatherLabelCompat(day.weatherCode)}  ${day.maxTemperatureC.temperatureText()} / ${day.minTemperatureC.temperatureText()}",
+                    "${weatherLabelCompat(day.weatherCode)}  ${day.maxTemperatureC.temperatureText()} / ${day.minTemperatureC.temperatureText()}",
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (dayHours.isEmpty()) Text("この日の時間予報を取得できません")
@@ -280,18 +281,6 @@ private fun isCurrentHour(time: String, timezone: String): Boolean {
     val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
     val now = LocalDateTime.now(zone)
     return parsed.toLocalDate() == now.toLocalDate() && parsed.hour == now.hour
-}
-
-private fun weatherIconCompat(code: Int?): String = when (code) {
-    0 -> "☀️"
-    1 -> "🌤️"
-    2 -> "⛅"
-    3 -> "☁️"
-    45, 48 -> "🌫️"
-    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️"
-    71, 73, 75, 77, 85, 86 -> "🌨️"
-    95, 96, 99 -> "⛈️"
-    else -> "🌡️"
 }
 
 private fun weatherLabelCompat(code: Int?): String = when (code) {

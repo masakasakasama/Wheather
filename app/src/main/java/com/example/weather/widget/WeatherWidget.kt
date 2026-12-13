@@ -38,7 +38,9 @@ import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.today
-import com.example.weather.data.model.weatherIcon
+import com.example.weather.data.model.weatherLabel
+import com.example.weather.ui.artIndex
+import com.example.weather.ui.ForecastArt
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.ui.formatHourMinute
 import com.example.weather.ui.nextRainText
@@ -149,7 +151,7 @@ private fun SmallWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${snapshot.current.temperatureC?.roundText() ?: "--"}°", style = widgetText(28, bold = true))
             Spacer(GlanceModifier.width(8.dp))
-            Text(weatherIcon(currentWeatherCode), style = widgetText(18))
+            WidgetIcon(currentWeatherCode, 26)
         }
         Text("降水 ${today.effectiveMaxProbability(todayHours).percentText()} / ${today.effectivePrecipitationSum(todayHours).mmText()}", style = widgetText(12, muted = true))
         Text(nextRainText(snapshot), style = widgetText(11, muted = true), maxLines = 1)
@@ -188,13 +190,15 @@ private fun LargeWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
     Column(modifier) {
         MediumWidget(snapshot, GlanceModifier.fillMaxWidth())
         Spacer(GlanceModifier.height(8.dp))
-        Text(
-            snapshot.forecastDays().take(3).joinToString("  ") { day ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            snapshot.forecastDays().take(3).forEach { day ->
                 val dayHours = snapshot.hourly.filter { it.time.take(10) == day.date }
-                "${day.date.takeLast(5)} ${weatherIcon(day.weatherCode)} ${day.maxTemperatureC?.roundText() ?: "--"}/${day.minTemperatureC?.roundText() ?: "--"}° ${day.effectivePrecipitationSum(dayHours).mmText()}"
-            },
-            style = widgetText(12),
-        )
+                WidgetIcon(day.weatherCode, 22)
+                Text("${day.date.takeLast(5)} ${day.maxTemperatureC?.roundText() ?: "--"}/${day.minTemperatureC?.roundText() ?: "--"}°\n${day.effectivePrecipitationSum(dayHours).mmText()}",
+                    style = widgetText(11), maxLines = 2)
+                Spacer(GlanceModifier.width(4.dp))
+            }
+        }
         Text(
             "今後48h ${todayMax.percentText()} / ${tomorrowMax.percentText()}",
             style = widgetText(11, muted = true),
@@ -230,3 +234,14 @@ private fun Double.roundText(): String = "%.0f".format(this)
 private fun Double.oneDecimal(): String = "%.1f".format(this)
 private fun Double?.mmText(): String = this?.let { "${it.oneDecimal()}mm" } ?: "--mm"
 private fun Int?.percentText(): String = this?.let { "$it%" } ?: "--%"
+
+@androidx.compose.runtime.Composable
+private fun WidgetIcon(code: Int?, size: Int) {
+    val index = artIndex(code)
+    if (index == null) Text("–", style = widgetText(14))
+    else androidx.glance.Image(
+        provider = androidx.glance.ImageProvider(ForecastArt.get(androidx.glance.LocalContext.current, index)),
+        contentDescription = weatherLabel(code),
+        modifier = GlanceModifier.width(size.dp).height(size.dp),
+    )
+}
