@@ -156,11 +156,14 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             ) { weather, location, savedLocations, notificationSettings ->
                 WeatherStateBundle(weather, location, savedLocations, notificationSettings)
             }.collect { bundle ->
+                val current = bundle.weather?.takeIf { it.location.sameForecastPlaceAs(bundle.location) }
+                current?.let { rememberRecentSnapshot(it) }
+                // Swiping back to a place shows its last forecast at once (header says how
+                // old it is) while the refresh for that place runs.
+                val shown = current ?: recentSnapshots.lastOrNull { it.location.sameForecastPlaceAs(bundle.location) }
                 _uiState.update {
                     it.copy(
-                        snapshot = bundle.weather?.takeIf {
-                            it.location.sameForecastPlaceAs(bundle.location)
-                        },
+                        snapshot = shown,
                         selectedLocation = bundle.location,
                         savedLocations = bundle.savedLocations,
                         notificationSettings = bundle.notificationSettings,
@@ -168,6 +171,15 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+    }
+
+    /** Last forecast of each recently shown place, newest last; memory only. */
+    private val recentSnapshots = ArrayDeque<WeatherSnapshot>()
+
+    private fun rememberRecentSnapshot(snapshot: WeatherSnapshot) {
+        recentSnapshots.removeAll { it.location.sameForecastPlaceAs(snapshot.location) }
+        recentSnapshots.addLast(snapshot)
+        while (recentSnapshots.size > MAX_RECENT_SNAPSHOTS) recentSnapshots.removeFirst()
     }
 
     fun needsPermissionPrompt(): Boolean = !locationProvider.hasLocationPermission()
@@ -408,6 +420,7 @@ internal fun nextAlignedWeatherRefreshDelay(nowMillis: Long): Long {
 }
 
 private const val FOREGROUND_REFRESH_INTERVAL_MILLIS = 10 * 60 * 1000L
+private const val MAX_RECENT_SNAPSHOTS = 12
 private const val FOREGROUND_REFRESH_OFFSET_MILLIS = 5 * 60 * 1000L
 private const val MIN_FOREGROUND_INITIAL_DELAY_MILLIS = 60 * 1000L
 
