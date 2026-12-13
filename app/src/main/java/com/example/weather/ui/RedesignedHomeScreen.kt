@@ -47,7 +47,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
@@ -117,7 +117,7 @@ import kotlin.math.roundToInt
 
 private val RedesignBlue = Color(0xFF5BA2FF)
 private val RedesignText = Color(0xFFF2F7FC)
-private val RedesignMuted = Color(0xFF9BAFC2)
+private val RedesignMuted = Color(0xFFC0D2E4)
 private val RedesignCard = Color(0xFF121A24)
 private val RedesignChip = Color(0xFF1A2737)
 private val RedesignSoftBlue = Color(0xFF17283B)
@@ -153,76 +153,81 @@ fun RedesignedHomeScreen(
     // targetSdk 35+ is always edge-to-edge: keep content clear of the status bar,
     // display cutout and gesture/navigation bar.
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            RedesignHeader(
-                state = state,
-                onRefresh = onRefresh,
-                onUseDeviceLocation = onUseDeviceLocation,
-                onSelectLocation = onSelectLocation,
-                onLocations = { showLocations = true },
-                onSettings = { showSettings = true },
-            )
-        }
-
-        state.errorMessage?.let { message ->
+    val nowMillis = System.currentTimeMillis()
+    val live = weatherScene(snapshot?.effectiveCurrentWeatherCode(nowMillis))
+    val listState = rememberLazyListState()
+    WeatherStage(live) { openPreview ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             item {
-                Snackbar(
-                    containerColor = Color(0xFF3A1E22),
-                    contentColor = RedesignText,
-                    action = { TextButton(onClick = onDismissError) { Text("閉じる") } },
-                ) { Text(message) }
+                RedesignHeader(
+                    state = state,
+                    onRefresh = onRefresh,
+                    onUseDeviceLocation = onUseDeviceLocation,
+                    onSelectLocation = onSelectLocation,
+                    onLocations = { showLocations = true },
+                    onSettings = { showSettings = true },
+                )
             }
-        }
 
-        if (snapshot == null) {
-            item {
-                Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = RedesignBlue)
-                        Spacer(Modifier.height(14.dp))
-                        Text("天気を取得しています", color = RedesignMuted)
-                    }
+            state.errorMessage?.let { message ->
+                item {
+                    Snackbar(
+                        containerColor = Color(0xFF3A1E22),
+                        contentColor = RedesignText,
+                        action = { TextButton(onClick = onDismissError) { Text("閉じる") } },
+                    ) { Text(message) }
                 }
             }
-        } else {
-            state.disasterSummary
-                ?.takeIf { it.appliesTo(state.selectedLocation) && it.hasImportantInfo }
-                ?.let { disaster ->
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF351C1E)),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("重要な気象情報", color = RedesignRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(
-                                    disaster.warningHeadline ?: disaster.activeWarnings.firstOrNull() ?: "台風・防災情報があります",
-                                    color = RedesignText,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                )
-                            }
+
+            if (snapshot == null) {
+                item {
+                    Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = RedesignBlue)
+                            Spacer(Modifier.height(14.dp))
+                            Text("天気を取得しています", color = RedesignMuted)
                         }
                     }
                 }
+            } else {
+                state.disasterSummary
+                    ?.takeIf { it.appliesTo(state.selectedLocation) && it.hasImportantInfo }
+                    ?.let { disaster ->
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xCC351C1E)),
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("重要な気象情報", color = RedesignRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(
+                                        disaster.warningHeadline ?: disaster.activeWarnings.firstOrNull() ?: "台風・防災情報があります",
+                                        color = RedesignText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-            item { HeroSection(snapshot) }
-            item { HourlySection(snapshot) }
-            item { TodayTomorrowSection(snapshot) { selectedDay = it } }
-            // Rain radar sits between today/tomorrow and the 2-week outlook, and only
-            // earns its space when rain is falling or due within 3 hours.
-            if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
-            item { TwoWeekSection(snapshot) { selectedDay = it } }
-            item { MetricsSection(snapshot) }
-            item { SourcesSection(snapshot) }
+                item { HeroSection(snapshot, nowMillis, openPreview) }
+                item { HourlySection(snapshot) }
+                item { TodayTomorrowSection(snapshot) { selectedDay = it } }
+                // Rain radar sits between today/tomorrow and the 2-week outlook, and only
+                // earns its space when rain is falling or due within 3 hours.
+                if (snapshot.rainDisplay().showRadar) item { RadarSection(snapshot) }
+                item { TwoWeekSection(snapshot) { selectedDay = it } }
+                item { MetricsSection(snapshot) }
+                item { SourcesSection(snapshot) }
+            }
         }
     }
 
@@ -385,7 +390,7 @@ private fun SectionCard(modifier: Modifier = Modifier, content: @Composable Colu
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(RedesignCard)
+            .background(RedesignCard.copy(alpha = 0.64f))
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -411,15 +416,13 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun HeroSection(snapshot: WeatherSnapshot) {
-    val nowMillis = System.currentTimeMillis()
-    val code = snapshot.effectiveCurrentWeatherCode(nowMillis)
+private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview: () -> Unit) {
     val today = snapshot.forecastDays().firstOrNull()
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF1B4170), Color(0xFF0F2138))))
+            .background(Brush.verticalGradient(listOf(Color(0x8C17375D), Color(0xB30F2138))))
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -439,7 +442,9 @@ private fun HeroSection(snapshot: WeatherSnapshot) {
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                WeatherGlobe(code)
+                TextButton(onClick = openPreview) {
+                    Text("天気プレビュー", color = RedesignText, fontSize = 13.sp)
+                }
                 Text(
                     snapshot.effectiveCurrentWeatherLabel(nowMillis),
                     color = RedesignText,
@@ -765,7 +770,7 @@ private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeath
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(RedesignCard)
+                    .background(RedesignCard.copy(alpha = 0.64f))
                     .clickable { onClick(day) }
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -917,7 +922,7 @@ private fun MetricTile(label: String, value: String, detail: String, modifier: M
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(RedesignCard)
+            .background(RedesignCard.copy(alpha = 0.64f))
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
