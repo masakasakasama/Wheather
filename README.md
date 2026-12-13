@@ -37,6 +37,7 @@ gradle assembleDebug
 ### 世界の地点検索
 
 - 地点ダイアログから日本語または現地語・英語の都市名を入力し、検索ボタンまたはキーボードの検索キーでOpen-Meteo Geocoding APIを検索します。
+- 完全一致する地名がない場合（例：`hiderberg`のような綴り間違い）は、端末のジオコーダーと、綴りの誤りに強いPhoton（komoot、OpenStreetMapデータ）で正しい地名を推定し、その綴りでOpen-Meteoを再検索して「近い綴りの候補」として表示します。
 - 検索結果は保存地点より上に表示し、選択すると保存地点へ追加してその地点の予報を開きます。
 - 検索結果の国コードを地点データへ保存し、気象庁の警報・台風・アメダス・雨雲レーダーは日本の地点を選択している場合だけ取得します。海外地点では現地のOpen-Meteo予報だけを表示し、日本の重要気象情報を混在させません。
 - 入力中の古いリクエストはキャンセルし、後から返った古い結果で現在の検索結果を上書きしません。
@@ -76,7 +77,7 @@ gradle assembleDebug
   - 予報元はキャッシュにも保存し、ホーム下部に表示
 - Open-Meteo `minutely_15` による短時間データ取得
   - ホームには独立した「直近3時間」カードを表示せず、通知判定など内部処理に利用
-- Open-Meteo Geocoding APIによる世界都市検索
+- Open-Meteo Geocoding APIによる世界都市検索（0件のときは端末ジオコーダーとPhotonで綴り違いを補正）
 - Open-Meteo Air Quality APIによる空気質表示
   - `current`: `european_aqi`, `us_aqi`, `pm10`, `pm2_5`, `nitrogen_dioxide`, `ozone`
   - `hourly`: `european_aqi`, `pm2_5`, `pm10`, `uv_index`

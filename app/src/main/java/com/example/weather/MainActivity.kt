@@ -277,16 +277,17 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             repository.searchLocations(normalized)
-                .onSuccess { results ->
+                .onSuccess { result ->
                     if (sequence != locationSearchSequence) return@onSuccess
+                    val results = result.locations
                     _uiState.update {
                         it.copy(
                             searchResults = results,
                             isSearchingLocation = false,
-                            locationSearchMessage = if (results.isEmpty()) {
-                                "「$normalized」は見つかりません。綴りや言語を変えてください"
-                            } else {
-                                "${results.size}件見つかりました"
+                            locationSearchMessage = when {
+                                results.isEmpty() -> "「$normalized」は見つかりません。綴りや言語を変えてください"
+                                result.isSuggestion -> "「$normalized」に一致する地名がないため、近い綴りの候補を表示しています"
+                                else -> "${results.size}件見つかりました"
                             },
                         )
                     }
