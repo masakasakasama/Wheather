@@ -1,5 +1,6 @@
 package com.example.weather.ui
 
+import com.example.weather.data.model.RadarNowcastStep
 import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.ln
@@ -26,6 +27,22 @@ internal object HomePresentation {
     fun rangeFraction(value: Double, min: Double, max: Double): Float {
         if (max - min < 0.01) return 0.5f
         return ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+    }
+
+    data class NowcastBar(val step: RadarNowcastStep, val minutes: Long)
+
+    fun nowcastBars(steps: List<RadarNowcastStep>, nowMillis: Long): List<NowcastBar> =
+        steps.filter { it.validAtMillis > nowMillis }
+            .sortedBy { it.validAtMillis }
+            .take(12)
+            .map { step ->
+                val remaining = step.validAtMillis - nowMillis
+                NowcastBar(step, 1 + (remaining - 1) / 60_000L)
+            }
+
+    // Wake when the first displayed label changes, including steps off the minute grid.
+    fun nextNowcastTick(bars: List<NowcastBar>): Long? = bars.minOfOrNull {
+        it.step.validAtMillis - (it.minutes - 1) * 60_000L
     }
 
     /**

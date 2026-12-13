@@ -1,5 +1,6 @@
 package com.example.weather.ui
 
+import com.example.weather.data.model.RadarNowcastStep
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -72,5 +73,33 @@ class HomePresentationTest {
         assertEquals("11°", HomePresentation.temperatureLabel(10.6))
         assertEquals("-3°", HomePresentation.temperatureLabel(-2.6))
         assertEquals("--°", HomePresentation.temperatureLabel(null))
+    }
+
+    @Test
+    fun nowcastUsesActualTimesAndKeepsMissingAndZeroReadings() {
+        val now = 1_700_000_023_456L
+        val steps = listOf(
+            RadarNowcastStep(now + 300_001, 2.0),
+            RadarNowcastStep(now, 4.0),
+            RadarNowcastStep(now + 1, null),
+            RadarNowcastStep(now - 1, 1.0),
+            RadarNowcastStep(now + 120_000, 0.0),
+        )
+        val bars = HomePresentation.nowcastBars(steps, now)
+        assertEquals(listOf(1L, 2L, 6L), bars.map { it.minutes })
+        assertEquals(listOf(null, 0.0, 2.0), bars.map { it.step.intensityLowerBoundMmPerHour })
+        assertEquals(now + 1, HomePresentation.nextNowcastTick(bars))
+        assertEquals(listOf(2L, 5L), HomePresentation.nowcastBars(steps, now + 1).map { it.minutes })
+    }
+
+    @Test
+    fun minuteTicksRemoveExpiredStepsAndStopWhenEmpty() {
+        val steps = (1..13).map { RadarNowcastStep(it * 300_000L, 0.1) }
+        val bars = HomePresentation.nowcastBars(steps, 0)
+        assertEquals((5L..60L step 5).toList(), bars.map { it.minutes })
+        assertEquals(60_000L, HomePresentation.nextNowcastTick(bars))
+        assertEquals(4L, HomePresentation.nowcastBars(steps, 60_000).first().minutes)
+        assertEquals(steps[1], HomePresentation.nowcastBars(steps, 300_000).first().step)
+        assertNull(HomePresentation.nextNowcastTick(HomePresentation.nowcastBars(steps, 3_900_000)))
     }
 }

@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -91,6 +92,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.weather.WeatherUiState
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
@@ -125,6 +129,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val RedesignBlue = Color(0xFF9EDFFF)
 private val RedesignText = Color(0xFFF2F7FC)
@@ -504,7 +509,7 @@ private fun RainPanel(snapshot: WeatherSnapshot, nowMillis: Long, display: RainD
             )
         }
 
-        if (display.showNowcastStrip) nowcast?.let { NowcastStrip(it, snapshot, nowMillis) }
+        if (display.showNowcastStrip) nowcast?.let { NowcastStrip(it, snapshot) }
 
         if (nextRain != null && !nextRain.isCurrent) {
             RainRow(
@@ -540,42 +545,78 @@ private fun RainRow(title: String, detail: String) {
 
 /** Next 60 minutes from JMA's nowcast: one bar per 5-minute step, real values only. */
 @Composable
-private fun NowcastStrip(nowcast: RadarNowcast, snapshot: WeatherSnapshot, nowMillis: Long) {
-    val steps = nowcast.steps
-        .filter { it.validAtMillis > nowMillis }
-        .sortedBy { it.validAtMillis }
-        .take(12)
-    if (steps.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("1時間 · 気象庁ナウキャスト", color = RedesignMuted, fontSize = 11.sp)
-        Row(
-            Modifier.fillMaxWidth().height(34.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            steps.forEach { step ->
-                val intensity = step.intensityLowerBoundMmPerHour
-                val fraction = HomePresentation.nowcastBarFraction(intensity)
-                val bar = Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).semantics {
-                    val value = intensity?.let { "${formatNumber(it)}mm/h" } ?: "欠測"
-                    contentDescription = "${radarClockText(step.validAtMillis, snapshot)} $value"
-                }
-                Box(when {
-                    intensity == null -> bar.height(34.dp).background(RedesignGray.copy(alpha = .18f))
-                    fraction == 0f -> bar.height(2.dp).background(RedesignGray.copy(alpha = .55f))
-                    else -> bar.height((34.dp * fraction).coerceAtLeast(5.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFFACF1FF), Color(0xFF459EFF))))
-                })
+private fun NowcastStrip(nowcast: RadarNowcast, snapshot: WeatherSnapshot) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun currentBars() = HomePresentation.nowcastBars(nowcast.steps, System.currentTimeMillis())
+    var bars by remember(nowcast) { mutableStateOf(currentBars()) }
+    LaunchedEffect(nowcast, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                bars = currentBars()
+                val next = HomePresentation.nextNowcastTick(bars) ?: break
+                delay((next - System.currentTimeMillis()).coerceIn(1L, 60_000L))
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(radarClockText(steps.first().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
-            if (steps.any { it.intensityLowerBoundMmPerHour == null }) {
-                Text("灰色の棒は欠測", color = RedesignMuted, fontSize = 10.sp)
-            }
-            Text(radarClockText(steps.last().validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
         }
     }
+
+    if (bars.isEmpty()) return
+    val labelStyle = TextStyle(color = RedesignMuted, fontSize = 11.sp)
+    val measurer = rememberTextMeasurer()
+    val widest = bars.maxOf { measurer.measure(it.minutes.toString(), labelStyle).size.width }
+    val gap = 3.dp
+    val minCell = with(LocalDensity.current) { widest.toDp() } + 2.dp
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("1時間（分後） · 気象庁ナウキャスト", color = RedesignMuted, fontSize = 11.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Keep whole labels visible at both scroll limits, even with large fonts.
+            val visible = ((maxWidth + gap) / (minCell + gap)).toInt().coerceIn(1, bars.size)
+            val cell = maxOf(minCell, (maxWidth + gap) / visible - gap)
+            val chartWidth = (cell + gap) * bars.size - gap
+            Column(
+                Modifier.horizontalScroll(rememberScrollState()).width(chartWidth),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    bars.forEach { (step, minutes) ->
+                        val intensity = step.intensityLowerBoundMmPerHour
+                        val time = radarClockText(step.validAtMillis, snapshot)
+                        Column(
+                            Modifier.weight(1f).clearAndSetSemantics {
+                                val value = intensity?.let { "毎時${formatNumber(it)}ミリ" } ?: "欠測"
+                                contentDescription = "${minutes}分後、$time、$value"
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.BottomCenter) {
+                                NowcastBar(intensity)
+                            }
+                            Text(minutes.toString(), style = labelStyle, maxLines = 1)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(radarClockText(bars.first().step.validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
+                    if (bars.any { it.step.intensityLowerBoundMmPerHour == null }) {
+                        Text("灰色の棒は欠測", color = RedesignMuted, fontSize = 10.sp)
+                    }
+                    Text(radarClockText(bars.last().step.validAtMillis, snapshot), color = RedesignMuted, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowcastBar(intensity: Double?) {
+    val fraction = HomePresentation.nowcastBarFraction(intensity)
+    val bar = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+    Box(when {
+        intensity == null -> bar.height(34.dp).background(RedesignGray.copy(alpha = .18f))
+        fraction == 0f -> bar.height(2.dp).background(RedesignGray.copy(alpha = .55f))
+        else -> bar.height((34.dp * fraction).coerceAtLeast(5.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFACF1FF), Color(0xFF459EFF))))
+    })
 }
 
 // ---------------------------------------------------------------------------
