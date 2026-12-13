@@ -76,6 +76,36 @@ class HomePresentationTest {
     }
 
     @Test
+    fun flagEmojiFromCountryCode() {
+        assertEquals("\uD83C\uDDE9\uD83C\uDDEA", HomePresentation.flagEmoji("DE"))
+        assertEquals("\uD83C\uDDEF\uD83C\uDDF5", HomePresentation.flagEmoji("jp"))
+        assertNull(HomePresentation.flagEmoji(null))
+        assertNull(HomePresentation.flagEmoji("DEU"))
+        assertNull(HomePresentation.flagEmoji("1A"))
+    }
+
+    @Test
+    fun swipeNeedsQuarterWidthOrFling() {
+        val width = 1000f
+        val fling = 2000f
+        assertEquals(1, HomePresentation.swipeDirection(-260f, 0f, width, fling))
+        assertEquals(-1, HomePresentation.swipeDirection(260f, 0f, width, fling))
+        assertEquals(0, HomePresentation.swipeDirection(-100f, 0f, width, fling))
+        assertEquals(1, HomePresentation.swipeDirection(-60f, -2500f, width, fling))
+        // A fling back toward the start cancels instead of switching the other way.
+        assertEquals(0, HomePresentation.swipeDirection(-60f, 2500f, width, fling))
+    }
+
+    @Test
+    fun swipeTargetStopsAtEnds() {
+        assertEquals(1, HomePresentation.swipeTargetIndex(0, 3, 1))
+        assertNull(HomePresentation.swipeTargetIndex(0, 3, -1))
+        assertNull(HomePresentation.swipeTargetIndex(2, 3, 1))
+        assertEquals(1, HomePresentation.swipeTargetIndex(2, 3, -1))
+        assertNull(HomePresentation.swipeTargetIndex(-1, 3, 1))
+    }
+
+    @Test
     fun nowcastUsesActualTimesAndKeepsMissingAndZeroReadings() {
         val now = 1_700_000_023_456L
         val steps = listOf(

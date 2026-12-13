@@ -99,4 +99,35 @@ internal object HomePresentation {
             ?.trim()
 
     fun temperatureLabel(value: Double?): String = value?.roundToInt()?.let { "$it°" } ?: "--°"
+
+    /** "DE" → 🇩🇪 (two regional indicator symbols). Null for anything that is not a 2-letter code. */
+    fun flagEmoji(countryCode: String?): String? {
+        val code = countryCode?.trim()?.uppercase() ?: return null
+        if (code.length != 2 || code.any { it !in 'A'..'Z' }) return null
+        val first = Character.toChars(0x1F1E6 + (code[0] - 'A'))
+        val second = Character.toChars(0x1F1E6 + (code[1] - 'A'))
+        return String(first) + String(second)
+    }
+
+    /**
+     * Where a horizontal swipe on the home screen lands: +1 = next place (finger moved
+     * left), -1 = previous place, 0 = snap back. A quarter-width drag or a fling counts.
+     */
+    fun swipeDirection(offsetPx: Float, velocityPxPerSecond: Float, widthPx: Float, flingPxPerSecond: Float): Int {
+        if (widthPx <= 0f) return 0
+        val distance = widthPx * SwipeDistanceFraction
+        return when {
+            offsetPx <= -distance || (offsetPx < 0f && velocityPxPerSecond <= -flingPxPerSecond) -> 1
+            offsetPx >= distance || (offsetPx > 0f && velocityPxPerSecond >= flingPxPerSecond) -> -1
+            else -> 0
+        }
+    }
+
+    /** The saved-place index a swipe in [direction] moves to; null at either end (no wrap-around). */
+    fun swipeTargetIndex(currentIndex: Int, size: Int, direction: Int): Int? {
+        if (currentIndex !in 0 until size || direction == 0) return null
+        return (currentIndex + direction).takeIf { it in 0 until size }
+    }
+
+    private const val SwipeDistanceFraction = 0.25f
 }

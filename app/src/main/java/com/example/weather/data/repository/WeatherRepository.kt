@@ -7,7 +7,10 @@ import com.example.weather.data.api.AirQualityClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.OpenMeteoClient
+import com.example.weather.data.api.PhotonGeocodingClient
+import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.cache.WeatherCache
+import com.example.weather.data.model.LocationSearchResult
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
@@ -18,7 +21,9 @@ import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.identityKey
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
+import com.example.weather.data.model.mergePlaceCandidates
 import com.example.weather.data.model.sameForecastPlaceAs
+import com.example.weather.data.model.toWeatherLocation
 import com.example.weather.widget.WeatherSquareWidget
 import com.example.weather.widget.WeatherWidget
 import kotlinx.coroutines.async
@@ -35,6 +40,8 @@ class WeatherRepository(
     private val radarClient: JmaRadarClient,
     private val cache: WeatherCache,
     private val temperatureConsensusEngine: TemperatureConsensusEngine = TemperatureConsensusEngine(),
+    private val photonClient: PhotonGeocodingClient? = null,
+    private val platformPlaceSearch: PlatformPlaceSearch? = null,
 ) {
     private val savedLocationsMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -167,8 +174,35 @@ class WeatherRepository(
         )
     }
 
-    suspend fun searchLocations(query: String): Result<List<WeatherLocation>> {
-        return runCatching { openMeteoClient.searchLocations(query) }
+    /**
+     * Exact Open-Meteo name search first. When it finds nothing (typically a misspelling
+     * such as "hiderberg"), ask typo-tolerant searches (the phone's geocoder and Photon)
+     * for the intended place, then re-query Open-Meteo with the corrected spelling so the
+     * place gets the usual Japanese label.
+     */
+    suspend fun searchLocations(query: String): Result<LocationSearchResult> = runCatching {
+        val exact = runCatching { openMeteoClient.searchLocations(query) }
+        exact.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@runCatching LocationSearchResult(it) }
+
+        val suggestions = coroutineScope {
+            val platform = async { runCatching { platformPlaceSearch?.search(query).orEmpty() }.getOrDefault(emptyList()) }
+            val photon = async { runCatching { photonClient?.search(query).orEmpty() }.getOrDefault(emptyList()) }
+            mergePlaceCandidates(platform.await(), photon.await())
+        }
+        if (suggestions.isEmpty()) {
+            // Surface a network failure of the main search instead of "not found".
+            exact.getOrThrow()
+            return@runCatching LocationSearchResult(emptyList())
+        }
+        val matchesByName = coroutineScope {
+            suggestions.map { it.searchName }.distinct().associateWith { name ->
+                async { runCatching { openMeteoClient.searchLocations(name) }.getOrDefault(emptyList()) }
+            }.mapValues { (_, pending) -> pending.await() }
+        }
+        val locations = suggestions
+            .map { it.toWeatherLocation(matchesByName[it.searchName].orEmpty()) }
+            .distinctBy { it.identityKey() }
+        LocationSearchResult(locations, isSuggestion = true)
     }
 
     private suspend fun updateWidgets() {
