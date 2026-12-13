@@ -37,6 +37,7 @@ gradle assembleDebug
 ### 世界の地点検索
 
 - 地点ダイアログから日本語または現地語・英語の都市名を入力し、検索ボタンまたはキーボードの検索キーでOpen-Meteo Geocoding APIを検索します。
+- 完全一致する地名がない場合（例：`hiderberg`のような綴り間違い）は、端末のジオコーダーと、綴りの誤りに強いPhoton（komoot、OpenStreetMapデータ）で正しい地名を推定し、その綴りでOpen-Meteoを再検索して「近い綴りの候補」として表示します。
 - 検索結果は保存地点より上に表示し、選択すると保存地点へ追加してその地点の予報を開きます。
 - 検索結果の国コードを地点データへ保存し、気象庁の警報・台風・アメダス・雨雲レーダーは日本の地点を選択している場合だけ取得します。海外地点では現地のOpen-Meteo予報だけを表示し、日本の重要気象情報を混在させません。
 - 入力中の古いリクエストはキャンセルし、後から返った古い結果で現在の検索結果を上書きしません。
@@ -58,7 +59,7 @@ gradle assembleDebug
   - 観測から20分以内だけを`実況値`として採用し、観測所名、観測時刻、地点からの距離を表示
   - アメダス対象外の海外地点、10km以内・標高差100m以内に正常観測所がない地点、取得失敗時はモデル推定値へフォールバック
 - 複数モデルによる気温予報
-  - Open-Meteoから`JMA Seamless`、`ECMWF IFS 0.25°`、`GFS Seamless`の時間別気温を同時取得
+  - Open-Meteoから`JMA Seamless`、`ECMWF IFS 0.25°`、`GFS Seamless`の時間別気温を同時取得（日本の地点）。ヨーロッパは`ICON Seamless`（ドイツ気象局）・ECMWF・`Météo-France Seamless`、北米は`GFS Seamless`・ECMWF・`GEM Seamless`、その他はECMWF・ICON・GFSを使う
   - 5℃を超える外れ値を除外し、モデル中央値または誤差重み付き統合値を時間別・日別・現在推定へ共通利用
   - アメダス実況との差で直近予報を補正し、補正量は18時間で減衰
   - 各モデルの予報を後日のアメダス実況と端末内で継続比較し、3標本以上から地点・予報時間帯別のMAEとバイアスを統合重みへ反映
@@ -76,7 +77,7 @@ gradle assembleDebug
   - 予報元はキャッシュにも保存し、ホーム下部に表示
 - Open-Meteo `minutely_15` による短時間データ取得
   - ホームには独立した「直近3時間」カードを表示せず、通知判定など内部処理に利用
-- Open-Meteo Geocoding APIによる世界都市検索
+- Open-Meteo Geocoding APIによる世界都市検索（0件のときは端末ジオコーダーとPhotonで綴り違いを補正）
 - Open-Meteo Air Quality APIによる空気質表示
   - `current`: `european_aqi`, `us_aqi`, `pm10`, `pm2_5`, `nitrogen_dioxide`, `ozone`
   - `hourly`: `european_aqi`, `pm2_5`, `pm10`, `uv_index`

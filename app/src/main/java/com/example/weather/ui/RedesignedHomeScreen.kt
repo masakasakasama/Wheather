@@ -1133,7 +1133,11 @@ private fun temperatureSourceDetail(snapshot: WeatherSnapshot): String {
     val distance = source.distanceKm?.let { " ・ ${formatNumber(it)}km先" }.orEmpty()
     return when (source.kind) {
         CurrentTemperatureKind.OBSERVATION -> "${temperatureSourceText(snapshot)}$distance"
-        CurrentTemperatureKind.MODEL_ESTIMATE -> "${source.provider}（10km以内・標高差100m以内の観測所なし・推定値）"
+        CurrentTemperatureKind.MODEL_ESTIMATE -> if (snapshot.location.isInJapan()) {
+            "${source.provider}（10km以内・標高差100m以内の観測所なし・推定値）"
+        } else {
+            "${source.provider}（予報モデルの推定値・観測値の補正は日本の地点のみ）"
+        }
     }
 }
 

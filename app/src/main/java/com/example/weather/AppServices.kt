@@ -7,6 +7,8 @@ import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.OpenMeteoClient
+import com.example.weather.data.api.PhotonGeocodingClient
+import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.cache.WeatherCache
 import com.example.weather.data.repository.WeatherRepository
 import com.example.weather.notification.WeatherNotificationCenter
@@ -48,7 +50,16 @@ object AppServices {
         val amedasClient = JmaAmedasClient(httpClient, json)
         airQualityClient = AirQualityClient(httpClient, json)
         radarClient = JmaRadarClient(httpClient, json)
-        repository = WeatherRepository(appContext, openMeteoClient, airQualityClient, amedasClient, radarClient, cache)
+        repository = WeatherRepository(
+            appContext,
+            openMeteoClient,
+            airQualityClient,
+            amedasClient,
+            radarClient,
+            cache,
+            photonClient = PhotonGeocodingClient(httpClient, json),
+            platformPlaceSearch = PlatformPlaceSearch(appContext),
+        )
         disasterClient = JmaDisasterClient(httpClient, json)
         updateClient = AppUpdateClient(httpClient, json)
         updateInstaller = AppUpdateInstaller(appContext, httpClient)
