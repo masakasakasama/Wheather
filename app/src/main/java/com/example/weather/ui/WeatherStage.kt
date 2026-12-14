@@ -41,15 +41,19 @@ internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE
             )
         }
         if (preview == null) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
-            )))
-            if (landmark != Landmark.NONE) {
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to Color.Transparent, .19f to Color.Transparent,
-                    .35f to Color(0x62040E1E), .51f to Color(0x26040E1E), 1f to Color.Transparent
-                )))
+            // A single scrim keeps the skyline visible between the header and the forecast.
+            val scrim = if (landmark == Landmark.NONE) {
+                Brush.verticalGradient(
+                    0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
+                )
+            } else {
+                Brush.verticalGradient(
+                    0f to Color(0x90061425), .14f to Color(0x68061425),
+                    .21f to Color(0x22061425), .30f to Color(0x30051324),
+                    .39f to Color(0x52051324), .51f to Color(0x14030B18), 1f to Color(0x20030B18),
+                )
             }
+            Box(Modifier.matchParentSize().background(scrim))
             CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
                 content { preview = live }
             }

@@ -415,7 +415,7 @@ private fun HeaderButton(onClick: () -> Unit, enabled: Boolean = true, content: 
 // ---------------------------------------------------------------------------
 
 private val panelShape = RoundedCornerShape(22.dp)
-private val panelTint = Brush.verticalGradient(listOf(Color(0xA3102135), Color(0xC2081526)))
+private val panelTint = Brush.verticalGradient(listOf(Color(0x99102135), Color(0xB4081526)))
 
 private fun Modifier.glassPanel() = clip(panelShape)
     .background(panelTint)
@@ -578,7 +578,8 @@ private fun HourlySection(snapshot: WeatherSnapshot) {
             }
         }
     SectionCard {
-        SectionTitle("1時間ごとの予報", trailing = "気温・降水確率", clock = true)
+        val showAmount = hours.any { (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).hasRain }
+        SectionTitle("1時間ごとの予報", trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
         if (hours.isEmpty()) {
             Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
             return@SectionCard
@@ -631,6 +632,20 @@ private fun HourlySection(snapshot: WeatherSnapshot) {
                             Modifier.width(cell), color = RedesignBlue, fontSize = 12.sp,
                             fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                         )
+                    }
+                }
+                if (showAmount) {
+                    Spacer(Modifier.height(3.dp))
+                    Row {
+                        hours.forEach { hour ->
+                            val amount = hour.precipitationMm
+                            Text(
+                                hourlyAmountLabel(amount), Modifier.width(cell),
+                                color = if (amount != null && amount > 0.0) Color(0xFF88DDFF) else RedesignMuted,
+                                fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center, maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -1090,3 +1105,11 @@ private fun formatNumber(value: Double): String = if (abs(value - value.roundToI
 
 private fun Double?.tempText(): String = this?.roundToInt()?.let { "$it°" } ?: "--°"
 private fun Double?.mmText(): String = this?.let { "${formatNumber(it)}mm" } ?: "--mm"
+
+internal fun hourlyAmountLabel(mm: Double?): String = when {
+    mm == null || !mm.isFinite() || mm < 0 -> "--"
+    mm == 0.0 -> "0mm"
+    mm < 0.1 -> "<0.1mm"
+    mm >= 100 -> "${mm.roundToInt()}mm"
+    else -> String.format(Locale.US, "%.1fmm", mm)
+}
