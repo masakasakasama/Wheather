@@ -1,0 +1,54 @@
+name: Umbrella tests
+on:
+  push:
+    branches: ["feature/wake-up-umbrella"]
+  pull_request:
+    paths:
+      - "app/src/**/notification/**"
+      - ".github/workflows/umbrella-tests.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: false
+          # The legacy "tools" package was removed from the SDK repository; the
+          # default package list makes sdkmanager fail on current runner images.
+          packages: platform-tools
+
+      - name: Install Android 16 SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Run JVM tests and assemble debug APK without publishing
+        run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+      - name: Print test totals
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml')]
+          for key in ['tests','failures','errors','skipped']:
+              print(key, sum(int(s.get(key,0)) for s in suites))
+          assert any('UmbrellaPolicyTest' in s.get('name','') for s in suites)
+          PY
