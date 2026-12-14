@@ -10,7 +10,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
-import com.example.weather.data.model.shortName
+import com.example.weather.data.model.isInJapan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -29,13 +29,16 @@ private val placeNameCache = ConcurrentHashMap<String, String>()
  */
 @Composable
 fun rememberDisplayPlaceName(location: WeatherLocation): String {
-    val fallback = location.shortName()
-    if (!location.isDeviceLocation()) return fallback
+    val fallback = location.displayCity()
+    val device = location.isDeviceLocation()
+    if (!device && (location.isInJapan() || fallback.none { it in 'ァ'..'ヿ' })) return fallback
+    val locale = if (device) Locale.JAPAN else Locale.ENGLISH
     val context = LocalContext.current.applicationContext
-    val key = String.format(Locale.US, "%.3f,%.3f", location.latitude, location.longitude)
+    val key = locale.language + String.format(Locale.US, "%.3f,%.3f", location.latitude, location.longitude)
     val resolved by produceState(initialValue = placeNameCache[key], key) {
+        value = placeNameCache[key]
         if (value == null) {
-            value = runCatching { reverseGeocode(context, location.latitude, location.longitude) }
+            value = runCatching { reverseGeocode(context, location.latitude, location.longitude, locale) }
                 .getOrNull()
                 ?.also { placeNameCache[key] = it }
         }
@@ -43,9 +46,9 @@ fun rememberDisplayPlaceName(location: WeatherLocation): String {
     return resolved ?: fallback
 }
 
-private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double): String? {
+private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double, locale: Locale): String? {
     if (!Geocoder.isPresent()) return null
-    val geocoder = Geocoder(context, Locale.JAPAN)
+    val geocoder = Geocoder(context, locale)
     val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         suspendCancellableCoroutine { continuation ->
             geocoder.getFromLocation(

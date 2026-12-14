@@ -107,22 +107,42 @@ internal fun AnimatedSkySymbol(scene: WeatherScene, night: Boolean, modifier: Mo
                     moveTo(52f,43f);lineTo(36f,73f);lineTo(49f,71f);lineTo(41f,96f)
                     lineTo(69f,60f);lineTo(55f,62f);lineTo(65f,43f);close()
                 },Color(0xFFFFE491),alpha=.8f+.2f*light)
+            } else if (snow) {
+                // A central six-armed crystal stays readable even when the animation is paused.
+                repeat(3) { i ->
+                    val large = i == 1
+                    val radius = if (large) 16f else 10.5f
+                    val center = Offset(22f + i * 28f + sin(angle + 2*i)*2.2f,
+                        (if (large) 78f else 68f) + 4f*sin(2*angle + i))
+                    drawCircle(Color(0x443C99DE),radius+2f,center)
+                    rotate(12f * sin(angle+i), center) {
+                        repeat(6) { arm ->
+                            rotate(60f*arm, center) {
+                                drawLine(Color(0xFFE1F9FF),center,center-Offset(0f,radius),3.8f,StrokeCap.Round)
+                                if (large) {
+                                    val joint = center-Offset(0f,radius*.54f)
+                                    for (side in listOf(-1,1)) drawLine(Color.White,joint,
+                                        joint+Offset(side*4.5f,-3.5f),2.7f,StrokeCap.Round)
+                                }
+                            }
+                        }
+                    }
+                }
+                repeat(4) { i ->
+                    val fall = (t*.5f+i*.29f)%1f
+                    drawCircle(Color.White,2.3f,Offset(13f+i*24+3f*sin(angle+i),55f+41f*fall),
+                        alpha=sin(fall*PI.toFloat()).coerceIn(0f,1f))
+                }
             } else if (wet) {
                 val drizzle = scene == WeatherScene.DRIZZLE
                 repeat(if (drizzle) 4 else 6) { i ->
-                    val f = (t*(if(snow) .5f else if(drizzle) 1f else 1.5f)+i*.39f)%1f
+                    val f = (t*(if(drizzle) 1f else 1.5f)+i*.39f)%1f
                     val x = 22f+i*(if(drizzle) 18f else 12f)
                     val y = 59f+32f*f
                     val alpha = min(1f,min(f,1-f)*6f)
-                    if (snow) {
-                        val c = Offset(x+sin(angle*2+i)*5f,y)
-                        drawCircle(Color(0xFFB7E8FF),6f,c,alpha=.35f*alpha)
-                        drawCircle(Color.White,3.5f,c,alpha=alpha)
-                    } else {
                         val end = Offset(x-8*f,y)
                         drawLine(Color(0xFF61C6FF),end+Offset(2f,if(drizzle) -3f else -12f),end,5f,StrokeCap.Round,alpha=alpha)
                         drawCircle(Color(0xFFE3FAFF),1.8f,end,alpha=alpha)
-                    }
                 }
             }
         }

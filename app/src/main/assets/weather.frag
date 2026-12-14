@@ -104,7 +104,8 @@ void main() {
     float nz = sqrt(max(.0,1.-dot(drop.xy,drop.xy)));
     vec3 normal = vec3(drop.xy,nz);
     vec2 p = uv - drop.xy*drop.z*(.028+.048*nz);
-    float sun = length(p-vec2(uPlace==1. ? -.12 : (uPlace==2. ? .095 : .115),uPlace==2. ? .342 : (uPlace==1. ? .295 : .285)));
+    bool newPair = uPlace > 2.5;
+    float sun = newPair ? length(p-vec2(-.114,.31)) : length(p-vec2(uPlace==1. ? -.12 : (uPlace==2. ? .095 : .115),uPlace==2. ? .342 : (uPlace==1. ? .295 : .285)));
     vec3 sky = mix(vec3(.37,.53,.63),vec3(.055,.135,.235),smoothstep(-.14,.5,p.y));
     if (sunny) sky = mix(vec3(.94,.71,.5),vec3(.08,.4,.77),smoothstep(-.16,.46,p.y));
     vec2 ray = vec2(p.x,.67)/(max(.0,p.y+.18)+.32);
@@ -129,14 +130,21 @@ void main() {
         vec2 st = vec2(.5+p.x/aspect,.5-p.y);
         st.y = (st.y-.3)*clamp(.5/aspect,.46,1.08)+.3;
         if (uPlace==1.) st.y -= .055;
+        if (uPlace==4.) st.y -= .068;
         if (st.y>.56) st.y = .56+(st.y-.56)*.87;
-        float water = smoothstep(.54,.61,st.y);
+        float water = uPlace==4. ? 0. : (uPlace==3. ? smoothstep(.48,.53,st.y) : smoothstep(.54,.61,st.y));
         st.x += water*.0035*(noise(st*vec2(13.,240.)+vec2(.0,uTime*.8))-.5);
         vec2 sampleAt = clamp(st,vec2(.004,.002),vec2(.996,.998));
-        sampleAt.x = (sampleAt.x+uPlace-1.)*.5;
+        sampleAt.x = (sampleAt.x+mod(uPlace-1.,2.))*.5;
         vec3 plate = texture2D(uPlaceAtlas,sampleAt).rgb;
         float blue = min(plate.b-plate.g,plate.g-plate.r);
         float mask = smoothstep(.08,.144,blue)*(1.-smoothstep(.4,.5,st.y));
+        if (newPair) {
+            float key = plate.b-max(plate.r,plate.g);
+            mask = smoothstep(.165,.26,key)*smoothstep(.29,.46,plate.b)
+                 *(1.-smoothstep(.412,.45,st.y));
+            mask = max(mask,1.-smoothstep(.035,.068,st.y));
+        }
         if (uPlace==2.) mask *= 1.-smoothstep(.225,.252,st.y);
         if (uPlace==1. && abs(st.x-.818)<.014 && st.y>.105) mask *= .08;
         mask = max(mask,1.-smoothstep(.002,.04,st.y));
@@ -152,7 +160,7 @@ void main() {
         if (storm) {
             float phase = mod(uTime,8.);
             float flash = exp(-9.*phase)+.52*exp(-22.*abs(phase-.32));
-            float boltX = (uPlace==1. ? -.105 : .105)+.09*(p.y-.3)
+            float boltX = (uPlace==1. || newPair ? -.105 : .105)+.09*(p.y-.3)
                       +.04*(noise(vec2(p.y*42.,1.))-.5)+.018*(noise(vec2(p.y*131.,4.))-.5);
             col += vec3(.68,.76,1.)*flash*mask*exp(-240.*abs(p.x-boltX));
         }

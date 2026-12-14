@@ -165,7 +165,7 @@ fun RedesignedHomeScreen(
                 .fillMaxSize()
                 .locationSwipe(swipeOffset, state.savedLocations, state.selectedLocation, onSelectLocation)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + navigationBottom),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp + navigationBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -367,7 +367,7 @@ private fun RedesignHeader(
                             Spacer(Modifier.width(5.dp))
                         }
                         Text(
-                            place.shortName(), color = Color.White,
+                            if (place.isDeviceLocation()) place.shortName() else rememberDisplayPlaceName(place), color = Color.White,
                             fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                         )
@@ -578,7 +578,7 @@ private fun HourlySection(snapshot: WeatherSnapshot) {
             }
         }
     SectionCard {
-        val showAmount = hours.any { (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).hasRain }
+        val showAmount = hours.any { (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).let { s -> s.hasRain || s == WeatherScene.SNOW || s == WeatherScene.SNOW_SHOWER } }
         SectionTitle("1時間ごとの予報", trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
         if (hours.isEmpty()) {
             Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
@@ -983,7 +983,7 @@ private fun RedesignLocationDialog(
                             Text(flag, fontSize = 18.sp)
                             Spacer(Modifier.width(10.dp))
                         }
-                        Text(location.name, color = RedesignText)
+                        Text(location.displayWithRegion(), color = RedesignText)
                     }
                 }
                 item { HorizontalDivider() }
@@ -995,7 +995,7 @@ private fun RedesignLocationDialog(
                                 Text(flag, fontSize = 16.sp)
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text(location.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(location.displayWithRegion(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TextButton(onClick = { onMoveLocation(location, -1) }) { Text("↑") }
                         TextButton(onClick = { onMoveLocation(location, 1) }) { Text("↓") }

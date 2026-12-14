@@ -17,7 +17,7 @@ internal class WeatherRenderer(fragment: String, width: Int, height: Int) {
     private val sky = program(SCREEN_VERTEX, fragment)
     private val place = glGetUniformLocation(sky, "uPlace")
     private var currentPlace = Landmark.NONE
-    private var uploaded = false
+    private var uploadedAtlas = 0
     private val time = glGetUniformLocation(sky, "uTime")
     private val mode = glGetUniformLocation(sky, "uMode")
     private val triangle = floats(6).apply {
@@ -46,12 +46,16 @@ internal class WeatherRenderer(fragment: String, width: Int, height: Int) {
     // The EGL thread owns the atlas. The current-location path never decodes it.
     fun setLandmark(next: Landmark, resources: android.content.res.Resources) {
         if (next == currentPlace) return
-        if (next != Landmark.NONE && !uploaded) {
-            val image = android.graphics.BitmapFactory.decodeResource(resources,
-                com.example.weather.R.drawable.landmark_pair) ?: return
+        val atlas = when (next) {
+            Landmark.NONE -> 0
+            Landmark.SYDNEY, Landmark.MUNICH -> com.example.weather.R.drawable.sydney_munich
+            else -> com.example.weather.R.drawable.landmark_pair
+        }
+        if (atlas != 0 && atlas != uploadedAtlas) {
+            val image = android.graphics.BitmapFactory.decodeResource(resources, atlas) ?: return
             try {
                 android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, image, 0)
-                uploaded = true
+                uploadedAtlas = atlas
             } finally { image.recycle() }
         }
         glUseProgram(sky)

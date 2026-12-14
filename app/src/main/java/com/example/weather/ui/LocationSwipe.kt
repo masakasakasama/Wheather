@@ -97,6 +97,13 @@ fun Modifier.locationSwipeShift(offset: Animatable<Float, AnimationVector1D>): M
     alpha = 1f - (abs(value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.7f
 }
 
-/** National flag for a place; Japan is inferred from coordinates for places saved without a country. */
-fun WeatherLocation.flagEmoji(): String? =
-    HomePresentation.flagEmoji(countryCode ?: if (isInJapan()) "JP" else null)
+/** Older saved places can lack a country code. Resolve known cities by name and coordinates. */
+fun WeatherLocation.flagEmoji(): String? {
+    val code = when (landmarkFor(this)) {
+        Landmark.SYDNEY -> "AU"
+        Landmark.HEIDELBERG, Landmark.MUNICH -> "DE"
+        Landmark.TOKYO -> "JP"
+        Landmark.NONE -> countryCode?.takeIf { it.isNotBlank() } ?: if (isInJapan()) "JP" else null
+    }
+    return HomePresentation.flagEmoji(code)
+}

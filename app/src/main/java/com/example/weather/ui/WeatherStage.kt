@@ -1,6 +1,19 @@
 package com.example.weather.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +34,33 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE, content: @Composable (() -> Unit) -> Unit) {
     var preview by remember { mutableStateOf<WeatherScene?>(null) }
     val scene = preview ?: live
+    var reveal by remember { mutableFloatStateOf(0f) }
+    var closing by remember { mutableStateOf(false) }
+    var motion by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val distance = with(LocalDensity.current) { 240.dp.toPx() }
+    fun settle(open: Boolean) {
+        motion?.cancel()
+        motion = scope.launch {
+            animate(reveal, if (open) 1f else 0f, animationSpec = tween(230)) { value, _ -> reveal = value }
+            closing = false
+        }
+    }
+    val drag = rememberDraggableState { delta ->
+        reveal = (reveal - delta / distance).coerceIn(0f, 1f)
+    }
+    val gesture = Modifier.draggable(
+        state = drag, orientation = Orientation.Vertical,
+        onDragStarted = { motion?.cancel(); closing = reveal > .8f },
+        onDragStopped = { velocity ->
+            settle(when {
+                velocity < -distance -> true
+                velocity > distance -> false
+                else -> reveal >= (if (closing) .86f else .32f)
+            })
+        },
+    )
+    BackHandler(enabled = preview == null && reveal > 0f) { settle(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
@@ -53,9 +93,28 @@ internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE
                     .39f to Color(0x52051324), .51f to Color(0x14030B18), 1f to Color(0x20030B18),
                 )
             }
-            Box(Modifier.matchParentSize().background(scrim))
-            CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
-                content { preview = live }
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - reveal }.background(scrim))
+            Box(Modifier.matchParentSize().graphicsLayer {
+                translationY = -size.height * reveal
+                alpha = 1f - reveal
+            }.then(if (reveal >= .99f) Modifier.clearAndSetSemantics {} else Modifier)) {
+                CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
+                    content { preview = live }
+                }
+            }
+            val full = reveal >= .99f
+            if (full || closing) {
+                Box(Modifier.matchParentSize().then(gesture).clickable(onClickLabel = "予報に戻る") { settle(false) })
+            }
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                .width(144.dp).height(48.dp).then(gesture)
+                .semantics { contentDescription = if (full) "予報に戻る" else "上に引いて背景を全画面表示" }
+                .clickable { settle(!full) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.width(64.dp).height(6.dp)
+                    .background(Color(0x8008192D), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(54.dp).height(4.dp)
+                        .background(Color(0xDBE4F4FF), RoundedCornerShape(3.dp)))
+                }
             }
         } else {
             BackHandler { preview = null }

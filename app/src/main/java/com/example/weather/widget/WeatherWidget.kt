@@ -1,6 +1,7 @@
 package com.example.weather.widget
 
 import android.content.Context
+import com.example.weather.ui.displayCity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,7 @@ class WeatherWidget : GlanceAppWidget() {
         AppServices.init(context)
         val weather = AppServices.cache.readWidgetWeatherOnce()
         provideContent {
-            WeatherWidgetContent(weather.selectedLocation.name, weather.snapshot)
+            WeatherWidgetContent(weather.selectedLocation.displayCity(), weather.snapshot)
         }
     }
 }
@@ -77,7 +78,7 @@ class WeatherSquareWidget : GlanceAppWidget() {
         AppServices.init(context)
         val weather = AppServices.cache.readWidgetWeatherOnce()
         provideContent {
-            WeatherSquareWidgetContent(weather.selectedLocation.name, weather.snapshot)
+            WeatherSquareWidgetContent(weather.selectedLocation.displayCity(), weather.snapshot)
         }
     }
 }
@@ -122,7 +123,7 @@ private fun WeatherSquareWidgetContent(selectedLocationName: String, snapshot: W
     }
     val date = LocalDate.now(snapshot.forecastZoneId())
     val halves = summarizeDay(snapshot.hourly, date)
-    val place = snapshot.location.name.substringBefore(" (")
+    val place = snapshot.location.displayCity()
     val updated = java.time.Instant.ofEpochMilli(snapshot.updatedAtMillis)
         .atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("HH:mm"))
     val card = dayCard(place, date, halves, updated, size.width.value, size.height.value)
@@ -144,7 +145,7 @@ private fun SmallWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
     val currentWeatherCode = snapshot.effectiveCurrentWeatherCode()
     Column(modifier) {
         Text(
-            "📍 ${snapshot.location.name.substringBefore(" (")} ・ ${temperatureSourceLabel(snapshot)}",
+            "📍 ${snapshot.location.displayCity()} ・ ${temperatureSourceLabel(snapshot)}",
             style = widgetText(9, muted = true),
             maxLines = 1,
         )
@@ -164,7 +165,7 @@ private fun MediumWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
     Column(modifier) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "📍 ${snapshot.location.name.substringBefore(" (")}",
+                "📍 ${snapshot.location.displayCity()}",
                 style = widgetText(11, bold = true),
                 maxLines = 1,
             )
