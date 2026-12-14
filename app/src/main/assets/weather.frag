@@ -5,6 +5,8 @@ uniform float uTime;
 // Clear, partly cloudy, cloudy, fog, drizzle, rain, shower, snow,
 // snow shower, thunderstorm, unknown.
 uniform float uMode;
+uniform sampler2D uPlaceAtlas;
+uniform float uPlace;
 
 float hash(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
@@ -102,7 +104,7 @@ void main() {
     float nz = sqrt(max(.0,1.-dot(drop.xy,drop.xy)));
     vec3 normal = vec3(drop.xy,nz);
     vec2 p = uv - drop.xy*drop.z*(.028+.048*nz);
-    float sun = length(p-vec2(.115,.285));
+    float sun = length(p-vec2(uPlace==1. ? -.12 : (uPlace==2. ? .095 : .115),uPlace==2. ? .342 : (uPlace==1. ? .295 : .285)));
     vec3 sky = mix(vec3(.37,.53,.63),vec3(.055,.135,.235),smoothstep(-.14,.5,p.y));
     if (sunny) sky = mix(vec3(.94,.71,.5),vec3(.08,.4,.77),smoothstep(-.16,.46,p.y));
     vec2 ray = vec2(p.x,.67)/(max(.0,p.y+.18)+.32);
@@ -120,6 +122,41 @@ void main() {
     if (storm) sky *= vec3(.56,.56,.76);
     if (snow) sky += vec3(.16,.18,.21);
     if (m==10.) sky = vec3(.08,.14,.21);
+    vec3 col;
+    if (uPlace > .5) {
+        // Separate the sky from the blue-hour plate before adding the weather.
+        float aspect = uResolution.x/uResolution.y;
+        vec2 st = vec2(.5+p.x/aspect,.5-p.y);
+        st.y = (st.y-.3)*clamp(.5/aspect,.46,1.08)+.3;
+        if (uPlace==1.) st.y -= .055;
+        if (st.y>.56) st.y = .56+(st.y-.56)*.87;
+        float water = smoothstep(.54,.61,st.y);
+        st.x += water*.0035*(noise(st*vec2(13.,240.)+vec2(.0,uTime*.8))-.5);
+        vec2 sampleAt = clamp(st,vec2(.004,.002),vec2(.996,.998));
+        sampleAt.x = (sampleAt.x+uPlace-1.)*.5;
+        vec3 plate = texture2D(uPlaceAtlas,sampleAt).rgb;
+        float blue = min(plate.b-plate.g,plate.g-plate.r);
+        float mask = smoothstep(.08,.144,blue)*(1.-smoothstep(.4,.5,st.y));
+        if (uPlace==2.) mask *= 1.-smoothstep(.225,.252,st.y);
+        if (uPlace==1. && abs(st.x-.818)<.014 && st.y>.105) mask *= .08;
+        mask = max(mask,1.-smoothstep(.002,.04,st.y));
+        if (m==2.) sky += vec3(.108,.135,.15)*(.48+cover);
+        float brightness = dot(plate,vec3(.2126,.7152,.0722));
+        vec3 stone = mix(plate,vec3(brightness), sunny ? .12 : .32);
+        stone *= sunny ? vec3(1.1,1.06,1.) : vec3(.66,.78,.91);
+        stone += sky*(1.-brightness)*(sunny ? .18 : .09);
+        if (storm) stone *= vec3(.63,.66,.82);
+        if (m==3.) stone = mix(stone,sky,.43+.22*cover);
+        if (snow) stone = mix(stone,vec3(.74,.83,.91),.14);
+        col = mix(stone,sky,mask);
+        if (storm) {
+            float phase = mod(uTime,8.);
+            float flash = exp(-9.*phase)+.52*exp(-22.*abs(phase-.32));
+            float boltX = (uPlace==1. ? -.105 : .105)+.09*(p.y-.3)
+                      +.04*(noise(vec2(p.y*42.,1.))-.5)+.018*(noise(vec2(p.y*131.,4.))-.5);
+            col += vec3(.68,.76,1.)*flash*mask*exp(-240.*abs(p.x-boltX));
+        }
+    } else {
     float horizon = -.218;
     float y = p.y-horizon;
     float ripple = y<0. ? (noise(p*vec2(35.,270.)+uTime*.83)-.5)*.035 : 0.;
@@ -128,10 +165,11 @@ void main() {
     float building = 1.-smoothstep(skyline-.009,skyline+.009,town.y);
     vec3 city = mix(vec3(.045,.089,.145),sky,.13+.44*town.y);
     city += lights(town,54.)*.51 + lights(town,22.)*.66;
-    vec3 col = mix(sky,city,building*(m==3. ? .21 : .92));
+    col = mix(sky,city,building*(m==3. ? .21 : .92));
     col += .66*lights(town+vec2(.45,.023),18.)*(1.-smoothstep(.01,.055,town.y));
     col += lights(town+vec2(.23,.043),12.)*(1.-smoothstep(.01,.105,town.y));
     if (y<0.) col *= .61+.16*noise(p*vec2(25.,520.)+uTime);
+    }
     if (storm) {
         float pulse = mod(uTime,8.);
         col += vec3(.33,.39,.63)*exp(-7.*pulse)*(.5+cover);

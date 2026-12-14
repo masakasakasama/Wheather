@@ -70,9 +70,7 @@ internal fun ForecastIcon(code: Int?, modifier: Modifier, night: Boolean = false
         }
         return
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val bitmap = androidx.compose.runtime.remember(index, context) { ForecastArt.get(context, index).asImageBitmap() }
-    androidx.compose.foundation.Image(bitmap, weatherLabel(code), modifier)
+    AnimatedSkySymbol(weatherScene(code), night, modifier.semantics { contentDescription = weatherLabel(code) })
 }
 
 private fun DrawScope.dash(x: Float, y: Float, endX: Float, endY: Float, tint: Color = ice) {

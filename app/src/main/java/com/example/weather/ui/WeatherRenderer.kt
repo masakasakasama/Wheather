@@ -15,6 +15,9 @@ void main() {
 
 internal class WeatherRenderer(fragment: String, width: Int, height: Int) {
     private val sky = program(SCREEN_VERTEX, fragment)
+    private val place = glGetUniformLocation(sky, "uPlace")
+    private var currentPlace = Landmark.NONE
+    private var uploaded = false
     private val time = glGetUniformLocation(sky, "uTime")
     private val mode = glGetUniformLocation(sky, "uMode")
     private val triangle = floats(6).apply {
@@ -26,9 +29,34 @@ internal class WeatherRenderer(fragment: String, width: Int, height: Int) {
 
     init {
         glViewport(0, 0, width, height)
+        val id = IntArray(1)
+        glGenTextures(1, id, 0)
+        glActiveTexture(GL_TEXTURE0)
+        glBindTexture(GL_TEXTURE_2D, id[0])
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, ByteBuffer.allocateDirect(4))
         glUseProgram(sky)
         glUniform2f(glGetUniformLocation(sky, "uResolution"), width.toFloat(), height.toFloat())
         glEnableVertexAttribArray(0)
+    }
+
+    // The EGL thread owns the atlas. The current-location path never decodes it.
+    fun setLandmark(next: Landmark, resources: android.content.res.Resources) {
+        if (next == currentPlace) return
+        if (next != Landmark.NONE && !uploaded) {
+            val image = android.graphics.BitmapFactory.decodeResource(resources,
+                com.example.weather.R.drawable.landmark_pair) ?: return
+            try {
+                android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, image, 0)
+                uploaded = true
+            } finally { image.recycle() }
+        }
+        glUseProgram(sky)
+        glUniform1f(place, next.layer)
+        currentPlace = next
     }
 
     fun draw(scene: WeatherScene, seconds: Float) {

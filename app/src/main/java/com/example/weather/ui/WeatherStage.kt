@@ -18,7 +18,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
-internal fun WeatherStage(live: WeatherScene, content: @Composable (() -> Unit) -> Unit) {
+internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE, content: @Composable (() -> Unit) -> Unit) {
     var preview by remember { mutableStateOf<WeatherScene?>(null) }
     val scene = preview ?: live
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -36,7 +36,7 @@ internal fun WeatherStage(live: WeatherScene, content: @Composable (() -> Unit) 
             AndroidView(
                 factory = { WeatherTexture(it) },
                 modifier = Modifier.matchParentSize(),
-                update = { it.scene = scene },
+                update = { it.scene = scene; it.landmark = landmark },
                 onRelease = { it.dispose() },
             )
         }
@@ -44,7 +44,15 @@ internal fun WeatherStage(live: WeatherScene, content: @Composable (() -> Unit) 
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
             )))
-            content { preview = live }
+            if (landmark != Landmark.NONE) {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Transparent, .19f to Color.Transparent,
+                    .35f to Color(0x62040E1E), .51f to Color(0x26040E1E), 1f to Color.Transparent
+                )))
+            }
+            CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
+                content { preview = live }
+            }
         } else {
             BackHandler { preview = null }
             Column(

@@ -17,6 +17,7 @@ internal fun bufferSize(width: Int, height: Int): Pair<Int, Int> {
 }
 
 internal class WeatherTexture(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+    @Volatile var landmark = Landmark.NONE
     @Volatile var scene = WeatherScene.UNKNOWN
     private val thread = HandlerThread("Weather EGL").apply { start() }
     private val worker = Handler(thread.looper)
@@ -87,6 +88,7 @@ internal class WeatherTexture(context: Context) : TextureView(context), TextureV
                     val shader = context.assets.open("weather.frag").bufferedReader().use { it.readText() }
                     WeatherRenderer(shader, window.size(EGL_WIDTH), window.size(EGL_HEIGHT)).also { renderer = it }
                 }
+                gl.setLandmark(landmark, context.resources)
                 gl.draw(scene, (SystemClock.elapsedRealtime() - start) / 1000f)
                 window.swap()
                 if (!stopped) worker.postAtTime(this, next)

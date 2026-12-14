@@ -158,7 +158,7 @@ fun RedesignedHomeScreen(
     val listState = rememberLazyListState()
     val swipeOffset = rememberLocationSwipeOffset()
     val shift = Modifier.locationSwipeShift(swipeOffset)
-    WeatherStage(live) { openPreview ->
+    WeatherStage(live, landmarkFor(state.selectedLocation)) { openPreview ->
         LazyColumn(
             state = listState,
             modifier = Modifier
