@@ -7,6 +7,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
+private const val DEVICE_REFRESH_MILLIS = 15 * 60_000L
+
 internal data class DeviceFix(val location: WeatherLocation, val approximate: Boolean)
 
 // Elapsed realtime is monotonic; changing the wall clock cannot turn an old fix into a fresh one.
@@ -31,16 +33,20 @@ internal fun foregroundTargets(
     selected: suspend () -> WeatherLocation?,
     locate: suspend () -> DeviceFix?,
     wait: suspend (Long) -> Unit = { delay(it) },
+    elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ): Flow<RefreshTarget> = flow {
     var explicitRequest = requestDevice
     while (true) {
         val previous = selected()
         if (explicitRequest || previous == null || previous.isDeviceLocation()) {
             explicitRequest = false
+            val started = elapsedMillis()
             emit(RefreshTarget.Locating)
             val fix = locate()
             emit(if (fix == null) RefreshTarget.Unavailable(previous) else RefreshTarget.Current(fix))
-            wait(12 * 60_000L)
+            // Count acquisition and persistence time toward the interval, not on top of it.
+            val remaining = DEVICE_REFRESH_MILLIS - (elapsedMillis() - started)
+            wait(remaining.coerceAtLeast(1L))
         } else {
             emit(RefreshTarget.Pinned(previous))
             wait(nextAlignedWeatherRefreshDelay(System.currentTimeMillis()))

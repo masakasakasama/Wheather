@@ -30,17 +30,31 @@ class ForegroundTargetsTest {
     }
 
     @Test
-    fun deviceIsMeasuredImmediatelyAndEveryTwelveMinutes() = runBlocking {
+    fun deviceIsMeasuredImmediatelyAndEveryFifteenMinutes() = runBlocking {
         val waits = mutableListOf<Long>()
         val fixes = listOf(moved, DeviceFix(previous, approximate = true)).iterator()
-        val events = foregroundTargets(false, { previous }, { fixes.next() }, { waits += it })
+        val events = foregroundTargets(false, { previous }, { fixes.next() }, { waits += it }, { 0L })
             .take(4).toList()
         assertEquals(
             listOf(RefreshTarget.Locating, RefreshTarget.Current(moved),
                 RefreshTarget.Locating, RefreshTarget.Current(DeviceFix(previous, true))),
             events,
         )
-        assertEquals(listOf(720_000L), waits)
+        assertEquals(listOf(900_000L), waits)
+    }
+
+    @Test
+    fun slowMeasurementDoesNotDelayNextFifteenMinuteTick() = runBlocking {
+        var now = 0L
+        val starts = mutableListOf<Long>()
+        foregroundTargets(
+            requestDevice = false,
+            selected = { previous },
+            locate = { starts += now; now += 15_000L; moved },
+            wait = { now += it },
+            elapsedMillis = { now },
+        ).take(6).toList()
+        assertEquals(listOf(0L, 900_000L, 1_800_000L), starts)
     }
 
     @Test
