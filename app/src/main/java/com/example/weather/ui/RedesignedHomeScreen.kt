@@ -147,8 +147,15 @@ fun RedesignedHomeScreen(
 ) {
     var showLocations by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var selectedDay by remember { mutableStateOf<DailyWeather?>(null) }
+    var selectedDay by remember(state.selectedLocation) { mutableStateOf<DailyWeather?>(null) }
     val snapshot = state.snapshot
+    val location = state.selectedLocation
+    // Do not geocode stale coordinates or show two different names while the radar reloads.
+    val placeName = if (location.isDeviceLocation() && location != state.verifiedLocation) {
+        if (snapshot == null) "現在地" else "前回の地点"
+    } else {
+        rememberDisplayPlaceName(location)
+    }
 
     // targetSdk 35+ is always edge-to-edge: keep content clear of the status bar,
     // display cutout and gesture/navigation bar.
@@ -171,6 +178,7 @@ fun RedesignedHomeScreen(
             item {
                 RedesignHeader(
                     state = state,
+                    name = placeName,
                     onRefresh = onRefresh,
                     onUseDeviceLocation = onUseDeviceLocation,
                     onSelectLocation = onSelectLocation,
@@ -193,9 +201,13 @@ fun RedesignedHomeScreen(
                 item {
                     Box(shift.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = RedesignBlue)
-                            Spacer(Modifier.height(14.dp))
-                            Text("天気を取得しています", color = RedesignMuted)
+                            if (state.isLocating || state.isRefreshing) {
+                                CircularProgressIndicator(color = RedesignBlue)
+                                Spacer(Modifier.height(14.dp))
+                                Text(if (state.isLocating) "現在地を確認しています" else "天気を取得しています", color = RedesignMuted)
+                            } else {
+                                TextButton(onClick = onRefresh) { Text("再試行") }
+                            }
                         }
                     }
                 }
@@ -225,7 +237,9 @@ fun RedesignedHomeScreen(
                 item { Box(shift) { HeroSection(snapshot, nowMillis, openPreview) } }
                 item { Box(shift) { HourlySection(snapshot) } }
                 item { Box(shift) { TodayTomorrowSection(snapshot) { selectedDay = it } } }
-                if (snapshot.location.isInJapan()) item { Box(shift) { RadarSection(snapshot) } }
+                if (location.isInJapan()) item {
+                    Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
+                }
                 item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }
                 item { Box(shift) { MetricsSection(snapshot) } }
                 item { Box(shift) { SourcesSection(snapshot) } }
@@ -293,6 +307,7 @@ fun RedesignedHomeScreen(
 @Composable
 private fun RedesignHeader(
     state: WeatherUiState,
+    name: String,
     onRefresh: () -> Unit,
     onUseDeviceLocation: () -> Unit,
     onSelectLocation: (WeatherLocation) -> Unit,
@@ -300,7 +315,7 @@ private fun RedesignHeader(
     onSettings: () -> Unit,
 ) {
     val location = state.selectedLocation
-    val name = rememberDisplayPlaceName(location)
+    val unverified = location.isDeviceLocation() && location != state.verifiedLocation
     val actions: @Composable () -> Unit = {
         Row {
             HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え", Modifier.size(22.dp)) }
@@ -330,13 +345,20 @@ private fun RedesignHeader(
                             Text(name, Modifier.weight(1f, fill = false), color = Color.White, fontWeight = FontWeight.SemiBold,
                                 fontSize = if (stacked) 18.sp else 21.sp, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
-                            if (location.isDeviceLocation()) {
+                            if (location.isDeviceLocation() && !unverified) {
                                 Spacer(Modifier.width(6.dp))
                                 Icon(Icons.Outlined.MyLocation, "現在地", Modifier.size(14.dp), tint = RedesignBlue)
                             }
                         }
                         Text(
-                            if (state.isRefreshing) "更新中…" else "更新 ${freshnessText(state.snapshot?.updatedAtMillis)}",
+                            when {
+                                state.isLocating -> "現在地を確認中…"
+                                unverified -> "現在地を取得できません"
+                                state.isRefreshing -> "更新中…"
+                                location.isDeviceLocation() && state.approximate ->
+                                    "おおよその位置・天気 ${freshnessText(state.snapshot?.updatedAtMillis)}"
+                                else -> "天気更新 ${freshnessText(state.snapshot?.updatedAtMillis)}"
+                            },
                             color = RedesignMuted, fontSize = 12.sp,
                         )
                     }
@@ -507,15 +529,15 @@ private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview:
 }
 
 @Composable
-private fun RadarSection(snapshot: WeatherSnapshot) {
+private fun RadarSection(location: WeatherLocation, name: String, updatedAt: Long) {
     SectionCard {
         SectionTitle(
             title = "雨雲レーダー",
-            subtitle = "${rememberDisplayPlaceName(snapshot.location)}周辺・気象庁の実況（5分ごと）",
+            subtitle = "${name}周辺・気象庁の実況（5分ごと）",
         )
         RadarPreview(
-            location = snapshot.location,
-            refreshKey = snapshot.updatedAtMillis,
+            location = location,
+            refreshKey = updatedAt,
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(230.dp),
         )
         RadarLegend(Modifier.padding(horizontal = 16.dp))

@@ -46,6 +46,8 @@ class WeatherRepository(
     private val savedLocationsMutex = Mutex()
     private val refreshMutex = Mutex()
 
+    internal suspend fun storedLocationOnce(): WeatherLocation? = cache.readStoredLocationOnce()
+
     val weather: Flow<WeatherSnapshot?> = cache.snapshot
     val selectedLocation: Flow<WeatherLocation> = cache.selectedLocation
     val savedLocations: Flow<List<WeatherLocation>> = cache.savedLocations

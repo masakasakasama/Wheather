@@ -40,10 +40,14 @@ class WeatherCache(
         preferences[snapshotKey]?.let(::decodeConsistentSnapshot)
     }
 
-    val selectedLocation: Flow<WeatherLocation> = context.weatherDataStore.data.map { preferences ->
+    private val storedLocation: Flow<WeatherLocation?> = context.weatherDataStore.data.map { preferences ->
         preferences[locationKey]?.let { runCatching { json.decodeFromString<WeatherLocation>(it) }.getOrNull() }
-            ?: PresetLocations.first()
     }
+
+    val selectedLocation: Flow<WeatherLocation> = storedLocation.map { it ?: PresetLocations.first() }
+
+    // No explicit choice is different from pinning the first preset, even if a widget cached weather.
+    suspend fun readStoredLocationOnce(): WeatherLocation? = storedLocation.first()
 
     val savedLocations: Flow<List<WeatherLocation>> = context.weatherDataStore.data.map { preferences ->
         preferences[savedLocationsKey]
