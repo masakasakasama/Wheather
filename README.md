@@ -14,7 +14,7 @@ GitHubにpushすると `.github/workflows/build-apk.yml` がdebug APKをビル�
 
 直接APK URL: https://github.com/masakasakasama/Wheather/releases/download/latest-debug/PersonalWeather-debug.apk
 
-CIではGitHub Actionsのcacheに保存した固定debug署名キーと、Release assetにバックアップした `PersonalWeather-debug-signing-key.keystore`、ビルドごとに増える `versionCode` を使います。そのため、同じ署名のAPKを入れた後はアンインストールせず上書きアップデートできます。固定署名にする前のAPKを入れている場合だけ、初回のみアンインストールが必要になる可能性があります。
+CIでは既存のデバッグ署名を復元し、公開中のAPKと新版のアプリID・署名証明書・`versionCode`の増加を確認します。復元できない場合や検証に失敗した場合は公開しません。新たなビルド成果物とリリース更新の対象はAPKと `version.json` のみです。
 
 アプリ起動時にはReleaseの `version.json` を確認し、インストール中の `versionCode` より新しいAPKがある場合は更新ダイアログを表示します。`更新する` を押すとAPKを取得し、Androidのインストール確認画面を開きます。アプリ自身からAPKを開く場合、Android 8以降では初回だけ「この提供元のアプリを許可」をオンにする必要があります。許可がOFFの場合は該当設定画面を開き、オンにした後に再度 `更新する` を押せるようにしています。インストーラが詰まる場合に備えて、更新ダイアログには `ブラウザで開く` も用意し、スマホだけで直接APK URLを開けるようにしています。Play Store外APKのため、ユーザー確認なしの完全自動インストールはAndroidの制限でできません。
 
