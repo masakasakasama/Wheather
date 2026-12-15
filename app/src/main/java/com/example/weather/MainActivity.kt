@@ -36,18 +36,19 @@ import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PresetLocations
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
+import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.sameForecastPlaceAs
 import com.example.weather.location.LocationProvider
+import com.example.weather.location.RefreshTarget
+import com.example.weather.location.foregroundTargets
 import com.example.weather.ui.HomeScreen
 import com.example.weather.ui.WeatherTheme
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -95,14 +96,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(Unit) {
+                val useDevice: () -> Unit = {
                     if (viewModel.needsPermissionPrompt()) {
+                        permissionLauncher.launch(locationPermissions())
+                    } else {
+                        viewModel.refreshUsingDeviceLocation()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    if (viewModel.shouldPromptOnLaunch()) {
                         permissionLauncher.launch(initialPermissions())
                     } else {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && viewModel.needsNotificationPermission()) {
                             permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                         }
-                        viewModel.refreshOnLaunch()
                     }
                     viewModel.checkForUpdate()
                 }
@@ -111,14 +119,10 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     appVersionName = BuildConfig.VERSION_NAME,
                     onRefresh = viewModel::refreshSelected,
-                    onUseDeviceLocation = {
-                        if (viewModel.needsPermissionPrompt()) {
-                            permissionLauncher.launch(locationPermissions())
-                        } else {
-                            viewModel.refreshUsingDeviceLocation()
-                        }
+                    onUseDeviceLocation = useDevice,
+                    onSelectLocation = { location ->
+                        if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
                     },
-                    onSelectLocation = viewModel::selectLocation,
                     onSearchLocations = viewModel::searchLocations,
                     onMoveLocation = viewModel::moveLocation,
                     onDeleteLocation = viewModel::deleteLocation,
@@ -145,6 +149,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var weatherRefreshJob: Job? = null
     private var weatherRefreshSequence = 0
     private var foregroundRefreshJob: Job? = null
+    private var visible = false
 
     init {
         viewModelScope.launch {
@@ -189,60 +194,80 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             getApplication<Application>().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
-    fun refreshOnLaunch() {
-        viewModelScope.launch {
-            val cachedWeather = repository.cachedWeatherOnce()
-            if (cachedWeather == null) {
-                val initialLocation = locationProvider.currentOrDefault()
-                repository.saveLocation(initialLocation)
-                refresh(initialLocation)
-            } else {
-                refresh(repository.selectedLocationOnce())
-            }
-        }
-    }
+    suspend fun shouldPromptOnLaunch(): Boolean =
+        needsPermissionPrompt() && repository.storedLocationOnce()?.isDeviceLocation() != false
 
-    fun refreshUsingDeviceLocation() {
-        val location = locationProvider.currentOrDefault()
-        viewModelScope.launch {
-            repository.saveLocation(location)
-            refresh(location)
-        }
-    }
+    fun refreshUsingDeviceLocation() = scheduleRefresh(requestDevice = true)
 
-    fun refreshSelected() {
-        refresh(uiState.value.selectedLocation)
-    }
+    fun refreshSelected() = scheduleRefresh()
 
     fun startForegroundRefresh() {
-        if (foregroundRefreshJob?.isActive == true) return
-        val snapshot = uiState.value.snapshot
-        if (
-            snapshot != null &&
-            System.currentTimeMillis() - snapshot.updatedAtMillis >= FOREGROUND_REFRESH_INTERVAL_MILLIS &&
-            weatherRefreshJob?.isActive != true
-        ) {
-            refreshSelected()
-        }
-        foregroundRefreshJob = viewModelScope.launch {
-            delay(nextAlignedWeatherRefreshDelay(System.currentTimeMillis()))
-            while (isActive) {
-                if (weatherRefreshJob?.isActive != true) refreshSelected()
-                delay(FOREGROUND_REFRESH_INTERVAL_MILLIS)
-            }
-        }
+        if (visible) return
+        visible = true
+        scheduleRefresh()
     }
 
     fun stopForegroundRefresh() {
+        visible = false
         foregroundRefreshJob?.cancel()
         foregroundRefreshJob = null
+        _uiState.update { it.copy(verifiedLocation = null, isLocating = false) }
+    }
+
+    private fun scheduleRefresh(
+        requestDevice: Boolean = false,
+        changeSelection: suspend () -> Unit = {},
+    ) {
+        if (!visible) return
+        // Cancel the previous timer and any pending fix *before* switching to a pinned city.
+        foregroundRefreshJob?.cancel()
+        foregroundRefreshJob = viewModelScope.launch {
+            changeSelection()
+            foregroundTargets(
+                requestDevice, repository::storedLocationOnce, locationProvider::current,
+            ).collect { target ->
+                when (target) {
+                    RefreshTarget.Locating -> _uiState.update {
+                        it.copy(isLocating = true, verifiedLocation = null, errorMessage = null)
+                    }
+                    is RefreshTarget.Current -> {
+                        val fix = target.fix
+                        repository.saveLocation(fix.location)
+                        _uiState.update {
+                            it.copy(isLocating = false, verifiedLocation = fix.location, approximate = fix.approximate)
+                        }
+                        refresh(fix.location)
+                    }
+                    is RefreshTarget.Unavailable -> {
+                        // Never overwrite saved coordinates or refresh an old device fix as if it were new.
+                        val previous = target.previous
+                        if (previous == null) refresh(PresetLocations.first())
+                        val reason = if (needsPermissionPrompt()) {
+                            "位置情報の許可が必要です。"
+                        } else {
+                            "現在地を取得できませんでした。位置情報の設定を確認して再試行してください。"
+                        }
+                        val message = when {
+                            previous == null -> reason + "初期地点の${PresetLocations.first().name}を表示します。"
+                            previous.isDeviceLocation() -> reason
+                            else -> reason + "${previous.name}のまま表示します。"
+                        }
+                        _uiState.update { it.copy(isLocating = false, errorMessage = message) }
+                        if (previous?.isDeviceLocation() == true) repository.locationUnavailable(previous)
+                    }
+                    is RefreshTarget.Pinned -> {
+                        _uiState.update { it.copy(isLocating = false, verifiedLocation = null) }
+                        refresh(target.location)
+                    }
+                }
+            }
+        }
     }
 
     fun selectLocation(location: WeatherLocation) {
-        viewModelScope.launch {
+        scheduleRefresh {
             repository.saveLocation(location)
             _uiState.update { it.copy(searchResults = emptyList(), locationSearchMessage = null) }
-            refresh(location)
         }
     }
 
@@ -253,11 +278,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteLocation(location: WeatherLocation) {
-        viewModelScope.launch {
-            repository.deleteLocation(location)?.let { replacement ->
-                refresh(replacement)
-            }
-        }
+        scheduleRefresh { repository.deleteLocation(location) }
     }
 
     fun updateNotificationSettings(settings: NotificationSettings) {
@@ -447,6 +468,9 @@ data class WeatherUiState(
     val disasterSummary: DisasterSummary? = null,
     val notificationSettings: NotificationSettings = NotificationSettings(),
     val isRefreshing: Boolean = false,
+    val isLocating: Boolean = false,
+    val verifiedLocation: WeatherLocation? = null,
+    val approximate: Boolean = false,
     val isSearchingLocation: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,

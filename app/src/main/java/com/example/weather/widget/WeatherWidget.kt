@@ -1,6 +1,13 @@
 package com.example.weather.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.example.weather.data.cache.WidgetWeatherState
+import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.worker.WeatherRefreshWorker
+import kotlinx.coroutines.flow.first
 import com.example.weather.ui.displayCity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -60,14 +67,32 @@ class WeatherWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         AppServices.init(context)
-        val weather = AppServices.cache.readWidgetWeatherOnce()
+        val updates = AppServices.cache.widgetWeather
+        val first = updates.first()
         provideContent {
-            WeatherWidgetContent(weather.selectedLocation.displayCity(), weather.snapshot)
+            // updateAll may reuse a live Glance composition. Follow commits instead of
+            // capturing the first snapshot for the whole session.
+            val weather by updates.collectAsState(initial = first)
+            WeatherWidgetContent(weather)
         }
     }
 }
 
-class WeatherWidgetReceiver : GlanceAppWidgetReceiver() {
+abstract class CachedWidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        // Host add/update only. Repository updateAll must not recursively request the network.
+        WeatherRefreshWorker.onWidgetUpdate(context)
+    }
+}
+
+internal fun WidgetWeatherState.placeLabel(): String {
+    val place = snapshot?.location ?: return selectedLocation.displayCity()
+    if (!previous) return place.displayCity()
+    return if (place.isDeviceLocation()) "前回の地点" else "前回：${place.displayCity()}"
+}
+
+class WeatherWidgetReceiver : CachedWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherWidget()
 }
 
@@ -76,19 +101,25 @@ class WeatherSquareWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         AppServices.init(context)
-        val weather = AppServices.cache.readWidgetWeatherOnce()
+        val updates = AppServices.cache.widgetWeather
+        val first = updates.first()
         provideContent {
-            WeatherSquareWidgetContent(weather.selectedLocation.displayCity(), weather.snapshot)
+            // updateAll may reuse a live Glance composition. Follow commits instead of
+            // capturing the first snapshot for the whole session.
+            val weather by updates.collectAsState(initial = first)
+            WeatherSquareWidgetContent(weather)
         }
     }
 }
 
-class WeatherSquareWidgetReceiver : GlanceAppWidgetReceiver() {
+class WeatherSquareWidgetReceiver : CachedWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherSquareWidget()
 }
 
 @androidx.compose.runtime.Composable
-private fun WeatherWidgetContent(selectedLocationName: String, snapshot: WeatherSnapshot?) {
+private fun WeatherWidgetContent(weather: WidgetWeatherState) {
+    val snapshot = weather.snapshot
+    val place = weather.placeLabel()
     val size = LocalSize.current
     val modifier = GlanceModifier
         .fillMaxSize()
@@ -97,33 +128,34 @@ private fun WeatherWidgetContent(selectedLocationName: String, snapshot: Weather
         .padding(12.dp)
 
     when {
-        snapshot == null -> EmptyWidget(selectedLocationName, modifier)
-        size.width < 180.dp -> SmallWidget(snapshot, modifier)
-        size.height < 160.dp -> MediumWidget(snapshot, modifier)
-        else -> LargeWidget(snapshot, modifier)
+        snapshot == null -> EmptyWidget(place, weather.failed, modifier)
+        size.width < 180.dp -> SmallWidget(snapshot, place, modifier)
+        size.height < 160.dp -> MediumWidget(snapshot, place, modifier)
+        else -> LargeWidget(snapshot, place, modifier)
     }
 }
 
 @androidx.compose.runtime.Composable
-private fun EmptyWidget(selectedLocationName: String, modifier: GlanceModifier) {
+private fun EmptyWidget(selectedLocationName: String, failed: Boolean, modifier: GlanceModifier) {
     Column(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text("📍 ${selectedLocationName.substringBefore(" (")}", style = widgetText(15, bold = true), maxLines = 1)
         Spacer(GlanceModifier.height(6.dp))
-        Text("この地点の天気を取得中", style = widgetText(11, muted = true))
+        Text(if (failed) "取得失敗・タップで再試行" else "天気未取得・タップで更新", style = widgetText(11, muted = true))
     }
 }
 
 @androidx.compose.runtime.Composable
-private fun WeatherSquareWidgetContent(selectedLocationName: String, snapshot: WeatherSnapshot?) {
+private fun WeatherSquareWidgetContent(weather: WidgetWeatherState) {
+    val snapshot = weather.snapshot
+    val place = weather.placeLabel()
     val size = LocalSize.current
     val modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())
     if (snapshot == null) {
-        EmptyWidget(selectedLocationName, modifier.background(Color(0xFF102135)).padding(10.dp))
+        EmptyWidget(place, weather.failed, modifier.background(Color(0xFF102135)).padding(10.dp))
         return
     }
     val date = LocalDate.now(snapshot.forecastZoneId())
     val halves = summarizeDay(snapshot.hourly, date)
-    val place = snapshot.location.displayCity()
     val updated = java.time.Instant.ofEpochMilli(snapshot.updatedAtMillis)
         .atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("HH:mm"))
     val card = dayCard(place, date, halves, updated, size.width.value, size.height.value)
@@ -137,7 +169,7 @@ private fun WeatherSquareWidgetContent(selectedLocationName: String, snapshot: W
 }
 
 @androidx.compose.runtime.Composable
-private fun SmallWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
+private fun SmallWidget(snapshot: WeatherSnapshot, place: String, modifier: GlanceModifier) {
     val today = snapshot.today()
     val todayHours = today?.let { day ->
         snapshot.hourly.filter { it.time.take(10) == day.date }
@@ -145,7 +177,7 @@ private fun SmallWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
     val currentWeatherCode = snapshot.effectiveCurrentWeatherCode()
     Column(modifier) {
         Text(
-            "📍 ${snapshot.location.displayCity()} ・ ${temperatureSourceLabel(snapshot)}",
+            "📍 $place ・ ${temperatureSourceLabel(snapshot)}",
             style = widgetText(9, muted = true),
             maxLines = 1,
         )
@@ -160,12 +192,12 @@ private fun SmallWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
 }
 
 @androidx.compose.runtime.Composable
-private fun MediumWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
+private fun MediumWidget(snapshot: WeatherSnapshot, place: String, modifier: GlanceModifier) {
     val hours = snapshot.hourly.nextHours(6, snapshot.timezone)
     Column(modifier) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "📍 ${snapshot.location.displayCity()}",
+                "📍 $place",
                 style = widgetText(11, bold = true),
                 maxLines = 1,
             )
@@ -184,12 +216,12 @@ private fun MediumWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
 }
 
 @androidx.compose.runtime.Composable
-private fun LargeWidget(snapshot: WeatherSnapshot, modifier: GlanceModifier) {
+private fun LargeWidget(snapshot: WeatherSnapshot, place: String, modifier: GlanceModifier) {
     val hours = snapshot.hourly.nextHours(48, snapshot.timezone)
     val todayMax = hours.take(24).mapNotNull { it.precipitationProbability }.maxOrNull()
     val tomorrowMax = hours.drop(24).take(24).mapNotNull { it.precipitationProbability }.maxOrNull()
     Column(modifier) {
-        MediumWidget(snapshot, GlanceModifier.fillMaxWidth())
+        MediumWidget(snapshot, place, GlanceModifier.fillMaxWidth())
         Spacer(GlanceModifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             snapshot.forecastDays().take(3).forEach { day ->
