@@ -253,6 +253,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                             else -> reason + "${previous.name}のまま表示します。"
                         }
                         _uiState.update { it.copy(isLocating = false, errorMessage = message) }
+                        if (previous?.isDeviceLocation() == true) repository.locationUnavailable(previous)
                     }
                     is RefreshTarget.Pinned -> {
                         _uiState.update { it.copy(isLocating = false, verifiedLocation = null) }
