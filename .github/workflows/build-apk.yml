@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build-debug-apk:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -44,34 +45,15 @@ jobs:
         with:
           gradle-version: 8.14.3
 
-      - name: Restore stable debug keystore
-        uses: actions/cache@v4
+      - name: Restore existing signing key (never generate or upload a replacement)
+        uses: actions/cache/restore@v4
         with:
           path: debug.keystore
           key: personal-weather-debug-keystore-v1
+          fail-on-cache-miss: true
 
-      - name: Restore stable debug keystore from release backup
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ ! -f debug.keystore ]; then
-            gh release download latest-debug --pattern PersonalWeather-debug-signing-key.keystore --output debug.keystore || true
-          fi
-
-      - name: Create stable debug keystore
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair \
-              -keystore debug.keystore \
-              -storepass android \
-              -keypass android \
-              -alias androiddebugkey \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=PersonalWeather,C=JP"
-          fi
-          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
+      - name: Require the existing signing configuration
+        run: test -s debug.keystore
 
       - name: Test and build debug APK
         run: |
@@ -88,7 +70,6 @@ jobs:
       - name: Prepare APK
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk PersonalWeather-debug.apk
-          cp debug.keystore PersonalWeather-debug-signing-key.keystore
           cat > version.json <<EOF
           {
             "versionCode": ${VERSION_CODE},
@@ -98,6 +79,30 @@ jobs:
           }
           EOF
 
+      - name: Verify upgrade against published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download latest-debug --pattern PersonalWeather-debug.apk --output previous.apk
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          expected_cert="ab4cb836c887ddf217ca0018305318109cee1c6ea43cca3b34351f794d6bc4ec"
+          check_apk() {
+            local cert package_info
+            cert=$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p') || return 1
+            test "$cert" = "$expected_cert" || return 1
+            package_info=$("$tools/aapt" dump badging "$1" | sed -n '1p') || return 1
+            [[ "$package_info" == "package: name='com.example.weather' "* ]] || return 1
+            sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" <<< "$package_info"
+          }
+          old_code=$(check_apk previous.apk)
+          new_code=$(check_apk PersonalWeather-debug.apk)
+          test -n "$old_code" && test -n "$new_code" || exit 1
+          test "$new_code" = "$VERSION_CODE"
+          test "$new_code" -gt "$old_code"
+          echo "Verified application and signer; upgrading versionCode $old_code to $new_code"
+          sha256sum PersonalWeather-debug.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -105,20 +110,15 @@ jobs:
           path: |
             PersonalWeather-debug.apk
             version.json
-            PersonalWeather-debug-signing-key.keystore
           if-no-files-found: error
 
       - name: Publish latest APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view latest-debug >/dev/null 2>&1; then
-            gh release upload latest-debug PersonalWeather-debug.apk version.json PersonalWeather-debug-signing-key.keystore --clobber
-          else
-            gh release create latest-debug PersonalWeather-debug.apk version.json PersonalWeather-debug-signing-key.keystore \
-              --title "Latest debug APK" \
-              --notes "Latest debug APK for direct Android phone install. Open this release on your Android device and download PersonalWeather-debug.apk."
-          fi
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release upload latest-debug PersonalWeather-debug.apk version.json --clobber
 
       - name: Record successful release
         env:

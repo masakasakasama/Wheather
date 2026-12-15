@@ -6,6 +6,7 @@ import android.location.Geocoder
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.example.weather.data.model.WeatherLocation
@@ -34,16 +35,18 @@ fun rememberDisplayPlaceName(location: WeatherLocation): String {
     if (!device && (location.isInJapan() || fallback.none { it in 'ァ'..'ヿ' })) return fallback
     val locale = if (device) Locale.JAPAN else Locale.ENGLISH
     val context = LocalContext.current.applicationContext
-    val key = locale.language + String.format(Locale.US, "%.3f,%.3f", location.latitude, location.longitude)
-    val resolved by produceState(initialValue = placeNameCache[key], key) {
-        value = placeNameCache[key]
-        if (value == null) {
-            value = runCatching { reverseGeocode(context, location.latitude, location.longitude, locale) }
-                .getOrNull()
-                ?.also { placeNameCache[key] = it }
+    val cacheKey = locale.language + String.format(Locale.US, "%.3f,%.3f", location.latitude, location.longitude)
+    // produceState alone retains the previous value until the next coroutine starts.
+    return key(cacheKey) {
+        val resolved by produceState(initialValue = placeNameCache[cacheKey]) {
+            if (value == null) {
+                value = runCatching { reverseGeocode(context, location.latitude, location.longitude, locale) }
+                    .getOrNull()
+                    ?.also { placeNameCache[cacheKey] = it }
+            }
         }
+        resolved ?: fallback
     }
-    return resolved ?: fallback
 }
 
 private suspend fun reverseGeocode(context: Context, latitude: Double, longitude: Double, locale: Locale): String? {

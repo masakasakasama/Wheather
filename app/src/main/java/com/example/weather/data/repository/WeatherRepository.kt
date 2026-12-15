@@ -22,10 +22,10 @@ import com.example.weather.data.model.identityKey
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
-import com.example.weather.data.model.sameForecastPlaceAs
 import com.example.weather.data.model.toWeatherLocation
 import com.example.weather.widget.WeatherSquareWidget
 import com.example.weather.widget.WeatherWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +46,8 @@ class WeatherRepository(
     private val savedLocationsMutex = Mutex()
     private val refreshMutex = Mutex()
 
+    internal suspend fun storedLocationOnce(): WeatherLocation? = cache.readStoredLocationOnce()
+
     val weather: Flow<WeatherSnapshot?> = cache.snapshot
     val selectedLocation: Flow<WeatherLocation> = cache.selectedLocation
     val savedLocations: Flow<List<WeatherLocation>> = cache.savedLocations
@@ -62,7 +64,10 @@ class WeatherRepository(
     suspend fun refresh(): Result<WeatherSnapshot> = refresh(cache.readLocationOnce())
 
     suspend fun refresh(location: WeatherLocation): Result<WeatherSnapshot> = refreshMutex.withLock {
-        runCatching {
+        if (cache.readLocationOnce() != location) {
+            return@withLock Result.failure(IllegalStateException("Selection changed before refresh"))
+        }
+        val attempt = runCatching {
             val result = coroutineScope {
                 val useJmaServices = location.isInJapan()
                 val forecast = async { openMeteoClient.fetchForecast(location) }
@@ -114,14 +119,22 @@ class WeatherRepository(
                 .enforcePrecipitationConsistency()
                 .applyConsumerForecastProjection()
             Log.d(DIAGNOSTIC_TAG, snapshot.decisionDiagnostics())
-            val selectedLocation = cache.readLocationOnce()
-            check(location.sameForecastPlaceAs(selectedLocation)) {
-                "Selected location changed while weather was loading"
+            if (!cache.saveSnapshotAndTemperatureAccuracy(location, snapshot, result.accuracyState)) {
+                return@withLock Result.failure(IllegalStateException("Discarded obsolete forecast"))
             }
-            cache.saveSnapshotAndTemperatureAccuracy(snapshot, result.accuracyState)
-            updateWidgets()
             snapshot
         }
+        attempt.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+            cache.markFailed(location)
+        }
+        updateWidgets()
+        attempt
+    }
+
+    internal suspend fun locationUnavailable(previous: WeatherLocation) {
+        cache.markFailed(previous, locationFailure = true)
+        updateWidgets()
     }
 
     suspend fun saveLocation(location: WeatherLocation) {
