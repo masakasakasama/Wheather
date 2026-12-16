@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,8 +100,8 @@ import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.appliesTo
-import com.example.weather.data.model.effectiveCurrentWeatherCode
-import com.example.weather.data.model.effectiveCurrentWeatherLabel
+import com.example.weather.data.model.RadarEcho
+import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.forecastZoneId
@@ -108,10 +109,10 @@ import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
-import com.example.weather.data.model.radarObservationStatus
 import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherLabel
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -160,8 +161,17 @@ fun RedesignedHomeScreen(
     // targetSdk 35+ is always edge-to-edge: keep content clear of the status bar,
     // display cutout and gesture/navigation bar.
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val nowMillis = System.currentTimeMillis()
-    val live = weatherScene(snapshot?.effectiveCurrentWeatherCode(nowMillis))
+    // Age the label even when the app remains open and the next request fails.
+    val nowMillis by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+    val currentObservation = state.readingForSelectedLocation()?.freshObservation(nowMillis)
+    val wetHere = currentObservation?.takeIf { it.echo == RadarEcho.AT_POINT }
+    val currentCode = if (wetHere != null) 65 else snapshot?.current?.weatherCode
+    val live = weatherScene(currentCode)
     val listState = rememberLazyListState()
     val swipeOffset = rememberLocationSwipeOffset()
     val shift = Modifier.locationSwipeShift(swipeOffset)
@@ -185,6 +195,10 @@ fun RedesignedHomeScreen(
                     onLocations = { showLocations = true },
                     onSettings = { showSettings = true },
                 )
+            }
+
+            if (location.isInJapan()) item {
+                Box(shift) { LiveRadarSection(state, nowMillis) }
             }
 
             state.errorMessage?.let { message ->
@@ -234,15 +248,15 @@ fun RedesignedHomeScreen(
                         }
                     }
 
-                item { Box(shift) { HeroSection(snapshot, nowMillis, openPreview) } }
-                item { Box(shift) { HourlySection(snapshot) } }
+                item { Box(shift) { HeroSection(snapshot, wetHere, openPreview) } }
+                item { Box(shift) { HourlySection(snapshot, currentCode) } }
                 item { Box(shift) { TodayTomorrowSection(snapshot) { selectedDay = it } } }
                 if (location.isInJapan()) item {
                     Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
                 }
                 item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }
                 item { Box(shift) { MetricsSection(snapshot) } }
-                item { Box(shift) { SourcesSection(snapshot) } }
+                item { Box(shift) { SourcesSection(snapshot, state, nowMillis) } }
             }
         }
     }
@@ -480,7 +494,7 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview: () -> Unit) {
+private fun HeroSection(snapshot: WeatherSnapshot, wetHere: RadarObservation?, openPreview: () -> Unit) {
     val today = snapshot.forecastDays().firstOrNull()
     val temperature = snapshot.current.temperatureC?.roundToInt()?.toString() ?: "--"
     val shadow = TextStyle(shadow = Shadow(Color(0xCC000B19), Offset(0f, 3f), 12f))
@@ -508,7 +522,8 @@ private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview:
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(20.dp))
-            Text(snapshot.effectiveCurrentWeatherLabel(nowMillis), color = Color.White, fontSize = 20.sp,
+            Text(wetHere?.title() ?: "モデル推定：${weatherLabel(snapshot.current.weatherCode)}",
+                color = Color.White, fontSize = 20.sp,
                 modifier = Modifier.weight(1f, fill = false), style = shadow, textAlign = TextAlign.Center)
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = RedesignText.copy(alpha = .78f))
         }
@@ -526,6 +541,39 @@ private fun HeroSection(snapshot: WeatherSnapshot, nowMillis: Long, openPreview:
         Text(temperatureSourceText(snapshot), Modifier.padding(top = 6.dp), color = Color(0xFFD8E6F2),
             fontSize = 11.sp, style = shadow, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+private fun LiveRadarSection(state: WeatherUiState, nowMillis: Long) {
+    val reading = state.readingForSelectedLocation()
+    val observation = reading?.freshObservation(nowMillis)
+    val status = reading?.statusText(nowMillis) ?: radarStatusWithoutReading(state)
+    SectionCard {
+        SectionTitle("雨雲レーダー実況")
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (observation != null) {
+                Text(
+                    observation.title(),
+                    color = if (observation.echo == RadarEcho.NOT_DETECTED) RedesignText else RedesignBlue,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                )
+            }
+            Text(status, color = RedesignMuted, fontSize = 13.sp)
+            if (observation?.echo == RadarEcho.NOT_DETECTED) {
+                Text("霧雨など、レーダーで捉えられない雨もあります。", color = RedesignMuted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun radarStatusWithoutReading(state: WeatherUiState): String = when {
+    !state.selectionLoaded -> "地点を確認中"
+    state.radarTarget() == null -> "現在地の確認待ち"
+    else -> "気象庁レーダーを確認中"
 }
 
 @Composable
@@ -581,7 +629,7 @@ internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
 }
 
 @Composable
-private fun HourlySection(snapshot: WeatherSnapshot) {
+private fun HourlySection(snapshot: WeatherSnapshot, currentCode: Int?) {
     val zone = snapshot.forecastZoneId()
     val hourStart = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0)
     val hours = snapshot.hourly
@@ -593,7 +641,7 @@ private fun HourlySection(snapshot: WeatherSnapshot) {
             if (index == 0) {
                 hour.copy(
                     temperatureC = snapshot.current.temperatureC ?: hour.temperatureC,
-                    weatherCode = snapshot.effectiveCurrentWeatherCode() ?: hour.weatherCode,
+                    weatherCode = currentCode ?: hour.weatherCode,
                 )
             } else {
                 hour
@@ -933,12 +981,13 @@ private fun MetricTile(symbol: MetricSymbol, label: String, value: String, detai
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SourcesSection(snapshot: WeatherSnapshot) {
+private fun SourcesSection(snapshot: WeatherSnapshot, state: WeatherUiState, nowMillis: Long) {
     SectionCard(Modifier) {
         SectionTitle("データについて")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SourceRow("現在の雨", snapshot.radarObservationStatus().removePrefix("現在降雨: "))
             if (snapshot.location.isInJapan()) {
+                val reading = state.readingForSelectedLocation()
+                SourceRow("雨雲レーダー実況", reading?.statusText(nowMillis) ?: radarStatusWithoutReading(state))
                 SourceRow(
                     "1時間以内の雨",
                     if (snapshot.freshRadarNowcast() != null) "気象庁 高解像度降水ナウキャスト（5分ごと）" else "ナウキャスト取得失敗・予報モデルで判断",

@@ -34,15 +34,18 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weather.data.model.AppUpdateInfo
 import com.example.weather.data.model.DisasterSummary
+import com.example.weather.data.model.LiveRadar
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PresetLocations
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.sameForecastPlaceAs
 import com.example.weather.location.LocationProvider
 import com.example.weather.location.RefreshTarget
 import com.example.weather.location.foregroundTargets
+import com.example.weather.location.pollForegroundRadar
 import com.example.weather.notification.NotificationOnboarding
 import com.example.weather.notification.NotificationRequest
 import com.example.weather.notification.OnboardingStep
@@ -54,6 +57,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -198,6 +204,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var weatherRefreshJob: Job? = null
     private var weatherRefreshSequence = 0
     private var foregroundRefreshJob: Job? = null
+    private var radarRefreshJob: Job? = null
     private var visible = false
 
     init {
@@ -219,6 +226,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         snapshot = shown,
                         selectedLocation = bundle.location,
+                        selectionLoaded = true,
                         savedLocations = bundle.savedLocations,
                         notificationSettings = bundle.notificationSettings,
                     )
@@ -243,19 +251,44 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshUsingDeviceLocation() = scheduleRefresh(requestDevice = true)
 
-    fun refreshSelected() = scheduleRefresh()
+    fun refreshSelected() {
+        scheduleRefresh()
+        if (visible) startRadarRefresh()
+    }
 
     fun startForegroundRefresh() {
         if (visible) return
         visible = true
         scheduleRefresh()
+        startRadarRefresh()
     }
 
     fun stopForegroundRefresh() {
         visible = false
         foregroundRefreshJob?.cancel()
         foregroundRefreshJob = null
+        radarRefreshJob?.cancel()
+        radarRefreshJob = null
         _uiState.update { it.copy(verifiedLocation = null, isLocating = false) }
+    }
+
+    private fun startRadarRefresh() {
+        radarRefreshJob?.cancel()
+        radarRefreshJob = viewModelScope.launch {
+            uiState.map { it.radarTarget() }.distinctUntilChanged().collectLatest { location ->
+                if (location == null) return@collectLatest
+                pollForegroundRadar(
+                    location = location,
+                    previous = uiState.value.liveRadar,
+                    observe = AppServices.radarClient::latestObservation,
+                    publish = { reading ->
+                        _uiState.update {
+                            if (it.radarTarget() == reading.location) it.copy(liveRadar = reading) else it
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private fun scheduleRefresh(
@@ -512,7 +545,17 @@ data class WeatherUiState(
     val isDownloadingUpdate: Boolean = false,
     val updateCheckMessage: String? = null,
     val errorMessage: String? = null,
-)
+    val selectionLoaded: Boolean = false,
+    val liveRadar: LiveRadar? = null,
+) {
+    /** Never show the previous GPS fix as this location's live reading. */
+    internal fun radarTarget(): WeatherLocation? = selectedLocation.takeIf {
+        selectionLoaded && it.isInJapan() && (!it.isDeviceLocation() || it == verifiedLocation)
+    }
+
+    internal fun readingForSelectedLocation(): LiveRadar? =
+        liveRadar?.takeIf { it.location == radarTarget() }
+}
 
 private data class WeatherStateBundle(
     val weather: WeatherSnapshot?,
