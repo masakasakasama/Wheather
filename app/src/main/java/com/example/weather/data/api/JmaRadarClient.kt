@@ -5,11 +5,13 @@ import android.graphics.BitmapFactory
 import com.example.weather.data.model.RadarFrame
 import com.example.weather.data.model.RadarNowcast
 import com.example.weather.data.model.RadarNowcastStep
+import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.RadarPixelSample
 import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.RadarTargetTime
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
+import com.example.weather.data.model.observedRadarEcho
 import com.example.weather.data.model.radarIntensityLowerBound
 import com.example.weather.data.model.radarTilePosition
 import com.example.weather.data.model.representativeRadarIntensity
@@ -19,16 +21,43 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 class JmaRadarClient(
     private val httpClient: OkHttpClient,
     private val json: Json,
 ) {
+    private val observationClient by lazy {
+        httpClient.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
+    }
+
+    /**
+     * Independent, short request for the current-condition card. Only observed frames
+     * and the actual grid point can mark it wet, including the weakest recognised echo.
+     */
+    internal suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
+        if (!location.isInJapan()) return null
+        return withTimeoutOrNull(8_000L) {
+            withContext(Dispatchers.IO) {
+                val latest = targetTimes(OBSERVATION_TARGET_TIMES_URL, observationClient)
+                    .preferHighResolution().filter { it.basetime == it.validtime }
+                    .maxByOrNull { it.validtime } ?: return@withContext null
+                val millis = latest.validtime.toRadarEpochMillis()
+                val frame = frameOf(latest.basetime, latest.validtime)
+                // Do not label a zoom-6 swath (several km/pixel) as the selected point.
+                NOWCAST_ZOOMS.firstNotNullOfOrNull { zoom ->
+                    radarSamples(frame, location, zoom, observationClient)?.let { observedRadarEcho(it, millis) }
+                }
+            }
+        }
+    }
+
     suspend fun latestFrame(): RadarFrame = withContext(Dispatchers.IO) {
         val latest = targetTimes(OBSERVATION_TARGET_TIMES_URL)
             .preferHighResolution()
@@ -69,12 +98,12 @@ class JmaRadarClient(
         RadarNowcast(baseTimeMillis = baseTime.toRadarEpochMillis(), steps = steps)
     }
 
-    private fun targetTimes(url: String): List<RadarTargetTime> {
+    private fun targetTimes(url: String, client: OkHttpClient = httpClient): List<RadarTargetTime> {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "PersonalWeather/1.0")
             .build()
-        httpClient.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("JMA radar target time request failed")
             val body = response.body?.string().orEmpty()
             return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
@@ -90,22 +119,15 @@ class JmaRadarClient(
     /** Bitmap for on-screen display (premultiplied, drawable on a Canvas). */
     suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, DisplayDecodeOptions())
 
-    /**
-     * Bitmap for colour analysis. Android decodes PNGs premultiplied by default, which
-     * turns JMA's "transparent white = observed, no rain" pixels into transparent black
-     * (0x00000000) and made every dry location look like an observation failure.
-     * Decoding unpremultiplied keeps the original palette RGB. Never draw this bitmap:
-     * Canvas rejects non-premultiplied bitmaps.
-     */
-    private suspend fun fetchAnalysisBitmap(url: String): Bitmap? = fetchDecoded(url, AnalysisDecodeOptions())
-
-    private suspend fun fetchDecoded(url: String, options: BitmapFactory.Options): Bitmap? = withContext(Dispatchers.IO) {
+    private suspend fun fetchDecoded(
+        url: String, options: BitmapFactory.Options, client: OkHttpClient = httpClient,
+    ): Bitmap? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "PersonalWeather/1.0")
             .build()
         runCatching {
-            httpClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body?.byteStream()?.use { BitmapFactory.decodeStream(it, null, options) }
             }
@@ -135,13 +157,20 @@ class JmaRadarClient(
         frame: RadarFrame,
         location: WeatherLocation,
         zoom: Int,
-    ): Double? {
+    ): Double? = radarSamples(frame, location, zoom)?.let(::representativeRadarIntensity)
+
+    private suspend fun radarSamples(
+        frame: RadarFrame,
+        location: WeatherLocation,
+        zoom: Int,
+        client: OkHttpClient = httpClient,
+    ): List<RadarPixelSample>? {
         val position = location.radarTilePosition(zoom)
         val radarUrl = frame.tileTemplate
             .replace("{z}", zoom.toString())
             .replace("{x}", position.tileX.toString())
             .replace("{y}", position.tileY.toString())
-        val bitmap = fetchAnalysisBitmap(radarUrl) ?: return null
+        val bitmap = fetchDecoded(radarUrl, AnalysisDecodeOptions(), client) ?: return null
         val pixelX = position.pixelX(bitmap.width)
         val pixelY = position.pixelY(bitmap.height)
 
@@ -165,7 +194,7 @@ class JmaRadarClient(
                     )
                 }
             }
-            representativeRadarIntensity(samples)
+            samples
         } finally {
             bitmap.recycle()
         }
@@ -187,6 +216,8 @@ private fun DisplayDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
 }
 
+// Keep the JMA palette RGB for transparent pixels. Never draw this bitmap:
+// Android Canvas rejects non-premultiplied bitmaps.
 @Suppress("FunctionName")
 private fun AnalysisDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
