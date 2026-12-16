@@ -60,6 +60,16 @@ class WeatherNotificationCenter(
         if (settings.disasterNotificationsEnabled) notifyDisasterIfNeeded(disasterSummary)
     }
 
+    internal fun canPostUmbrella(): Boolean = canNotify() &&
+        NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        context.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(CHANNEL_WEATHER)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    internal fun postUmbrella(message: String) {
+        ensureChannels()
+        if (canPostUmbrella()) show(NOTIFICATION_UMBRELLA, "傘のお知らせ", message)
+    }
+
     private fun notifyRainIfNeeded(snapshot: WeatherSnapshot, settings: NotificationSettings) {
         val radar = snapshot.freshRadarPrecipitation()
         if (radar?.isRaining() == true) {
@@ -223,6 +233,7 @@ class WeatherNotificationCenter(
 
     companion object {
         private const val CHANNEL_WEATHER = "weather_alerts"
+        private const val NOTIFICATION_UMBRELLA = 1003
         private const val NOTIFICATION_RAIN = 1001
         private const val NOTIFICATION_DISASTER = 1002
     }

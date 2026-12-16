@@ -55,6 +55,10 @@ class WeatherRepository(
 
     suspend fun selectedLocationOnce(): WeatherLocation = cache.readLocationOnce()
 
+    /** A fresh forecast without changing the selected place, forecast cache or widgets. */
+    internal suspend fun umbrellaForecast(location: WeatherLocation): WeatherSnapshot =
+        openMeteoClient.fetchForecast(location).enforcePrecipitationConsistency()
+
     suspend fun cachedWeatherOnce(): WeatherSnapshot? = cache.readSnapshotOnce()
 
     suspend fun refresh(): Result<WeatherSnapshot> = refresh(cache.readLocationOnce())
