@@ -1,8 +1,10 @@
 package com.example.weather.notification
 
 import com.example.weather.data.model.PrecipitationPolicy
+import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastZoneId
+import com.example.weather.data.model.isDeviceLocation
 import java.time.Instant
 import java.time.ZoneId
 
@@ -26,11 +28,18 @@ internal object UmbrellaPolicy {
         return date == day(wake + DELAY, zone) && date.toString() != lastDay
     }
 
+    /**
+     * The alert for the rest of today (local date of the forecast place). Uses the hourly
+     * forecast from the current hour to midnight, so rain that already fell before the
+     * alarm doesn't trigger it; the daily summary is used only when no such hours exist.
+     */
     fun message(snapshot: WeatherSnapshot?, now: Long): String? {
         if (snapshot == null) return null
-        val date = day(now, snapshot.forecastZoneId()).toString()
-        val daily = snapshot.daily.firstOrNull { it.date == date }
-        val hours = snapshot.hourly.filter { it.time.startsWith("${date}T") }
+        val local = Instant.ofEpochMilli(now).atZone(snapshot.forecastZoneId())
+        val date = local.toLocalDate().toString()
+        val fromHour = "${date}T${local.hour.toString().padStart(2, '0')}:00"
+        val hours = snapshot.hourly.filter { it.time.startsWith("${date}T") && it.time >= fromHour }
+        val daily = if (hours.isEmpty()) snapshot.daily.firstOrNull { it.date == date } else null
         val codes = hours.mapNotNull { it.weatherCode } + listOfNotNull(daily?.weatherCode)
         val weather = when {
             codes.any { it == 95 || it == 96 || it == 99 } -> "雷雨"
@@ -42,4 +51,8 @@ internal object UmbrellaPolicy {
         }
         return "今日は${weather}。傘を持っていって"
     }
+
+    /** Where the user actually is: the device location when known, else the selected place. */
+    fun place(saved: List<WeatherLocation>, selected: WeatherLocation): WeatherLocation =
+        saved.firstOrNull { it.isDeviceLocation() } ?: selected
 }

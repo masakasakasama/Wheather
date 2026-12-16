@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -41,7 +43,11 @@ import com.example.weather.data.model.sameForecastPlaceAs
 import com.example.weather.location.LocationProvider
 import com.example.weather.location.RefreshTarget
 import com.example.weather.location.foregroundTargets
+import com.example.weather.notification.NotificationOnboarding
+import com.example.weather.notification.NotificationRequest
+import com.example.weather.notification.OnboardingStep
 import com.example.weather.ui.HomeScreen
+import com.example.weather.ui.NotificationOnboardingDialog
 import com.example.weather.ui.WeatherTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,9 +84,26 @@ class MainActivity : ComponentActivity() {
                         viewModel.stopForegroundRefresh()
                     }
                 }
+                val onboarding = remember { NotificationOnboarding(applicationContext) }
+                var onboardingStep by remember { mutableStateOf(onboarding.currentStep()) }
+                // Shown after the first-launch location prompt so two requests never stack.
+                var readyForOnboarding by remember { mutableStateOf(false) }
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        // Back from system settings or the permission prompt: re-read the state.
+                        if (event == Lifecycle.Event.ON_RESUME) onboardingStep = onboarding.currentStep()
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                val notificationLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { onboardingStep = onboarding.currentStep() }
+
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions(),
                 ) { permissions ->
+                    readyForOnboarding = true
                     val askedLocation =
                         permissions.containsKey(Manifest.permission.ACCESS_FINE_LOCATION) ||
                             permissions.containsKey(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -106,11 +129,9 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (viewModel.shouldPromptOnLaunch()) {
-                        permissionLauncher.launch(initialPermissions())
+                        permissionLauncher.launch(locationPermissions())
                     } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && viewModel.needsNotificationPermission()) {
-                            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-                        }
+                        readyForOnboarding = true
                     }
                     viewModel.checkForUpdate()
                 }
@@ -134,6 +155,34 @@ class MainActivity : ComponentActivity() {
                     onDismissUpdate = viewModel::dismissUpdate,
                     onDismissError = viewModel::dismissError,
                 )
+
+                val step = onboardingStep
+                if (readyForOnboarding && step != null) {
+                    NotificationOnboardingDialog(
+                        step = step,
+                        onAllow = {
+                            // One answer per step: if the user then declines, don't ask again.
+                            onboarding.dismiss(step)
+                            onboardingStep = onboarding.currentStep()
+                            when (step) {
+                                OnboardingStep.NOTIFICATIONS -> when (onboarding.notificationRequest(this@MainActivity)) {
+                                    NotificationRequest.SYSTEM_PROMPT -> {
+                                        onboarding.markNotificationsAsked()
+                                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    NotificationRequest.APP_SETTINGS ->
+                                        runCatching { startActivity(onboarding.appNotificationSettingsIntent()) }
+                                }
+                                OnboardingStep.EXACT_ALARM ->
+                                    onboarding.exactAlarmSettingsIntent()?.let { runCatching { startActivity(it) } }
+                            }
+                        },
+                        onLater = {
+                            onboarding.dismiss(step)
+                            onboardingStep = onboarding.currentStep()
+                        },
+                    )
+                }
             }
         }
     }
@@ -188,11 +237,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun needsPermissionPrompt(): Boolean = !locationProvider.hasLocationPermission()
-
-    fun needsNotificationPermission(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            getApplication<Application>().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-    }
 
     suspend fun shouldPromptOnLaunch(): Boolean =
         needsPermissionPrompt() && repository.storedLocationOnce()?.isDeviceLocation() != false
@@ -444,14 +488,6 @@ private const val FOREGROUND_REFRESH_INTERVAL_MILLIS = 10 * 60 * 1000L
 private const val MAX_RECENT_SNAPSHOTS = 12
 private const val FOREGROUND_REFRESH_OFFSET_MILLIS = 5 * 60 * 1000L
 private const val MIN_FOREGROUND_INITIAL_DELAY_MILLIS = 60 * 1000L
-
-private fun initialPermissions(): Array<String> {
-    val permissions = locationPermissions().toMutableList()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        permissions += Manifest.permission.POST_NOTIFICATIONS
-    }
-    return permissions.toTypedArray()
-}
 
 private fun locationPermissions(): Array<String> = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,

@@ -140,9 +140,13 @@ class UmbrellaWorker(context: Context, params: WorkerParameters) : CoroutineWork
         if (!UmbrellaScheduler.eligible(applicationContext, wake) || !center.canPostUmbrella()) return false
         if (!AppServices.cache.readNotificationSettingsOnce().rainNotificationsEnabled) return false
         val repository = AppServices.repository
-        val place = repository.selectedLocationOnce()
+        suspend fun currentPlace() = UmbrellaPolicy.place(
+            AppServices.cache.readSavedLocationsOnce(),
+            repository.selectedLocationOnce(),
+        )
+        val place = currentPlace()
         val forecast = repository.umbrellaForecast(place)
-        if (!place.sameForecastPlaceAs(repository.selectedLocationOnce())) return false
+        if (!place.sameForecastPlaceAs(currentPlace())) return false
         val message = UmbrellaPolicy.message(forecast, System.currentTimeMillis()) ?: return false
         if (!UmbrellaScheduler.eligible(applicationContext, wake) ||
             !AppServices.cache.readNotificationSettingsOnce().rainNotificationsEnabled) return false

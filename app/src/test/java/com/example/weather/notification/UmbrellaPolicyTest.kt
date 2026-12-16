@@ -72,4 +72,23 @@ class UmbrellaPolicyTest {
         assertNull(UmbrellaPolicy.message(forecast.copy(timezone = "Europe/Berlin"), now))
         assertNull(UmbrellaPolicy.message(forecast.copy(hourly = listOf(rain.copy(time = "2026-12-16T00:00"))), now))
     }
+
+    @Test fun rainThatEndedBeforeTheAlarmDoesNotTrigger() {
+        // Alarm 07:00 JST, alert 07:05: rain at 03:00 is over, the rest of the day is dry.
+        val early = HourlyWeather("2026-12-15T03:00", 7.0, 80, 61, 1.2)
+        val later = (7..23).map { HourlyWeather("2026-12-15T%02d:00".format(it), 9.0, 10, 3, 0.0) }
+        val forecast = sample(61, 1.2).copy(hourly = listOf(early) + later)
+        assertNull(UmbrellaPolicy.message(forecast, now))
+        // Rain in the current hour (07:00-08:00) still counts.
+        val wetNow = forecast.copy(hourly = listOf(early, later[0].copy(weatherCode = 61, precipitationMm = 0.4)) + later.drop(1))
+        assertEquals("今日は雨。傘を持っていって", UmbrellaPolicy.message(wetNow, now))
+    }
+
+    @Test fun usesDeviceLocationWhenKnown() {
+        val selected = WeatherLocation("シドニー", -33.87, 151.21, "AU")
+        val device = WeatherLocation("現在地", 35.66, 139.70)
+        val tokyo = WeatherLocation("東京", 35.68, 139.76, "JP")
+        assertEquals(device, UmbrellaPolicy.place(listOf(tokyo, device, selected), selected))
+        assertEquals(selected, UmbrellaPolicy.place(listOf(tokyo, selected), selected))
+    }
 }
