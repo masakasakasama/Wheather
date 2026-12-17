@@ -30,6 +30,7 @@ internal data class WidgetWeatherState(
     val previous: Boolean,
     val failed: Boolean,
     val mode: WidgetMode = WidgetMode.CURRENT,
+    val devicePlaceName: String? = null,
 )
 
 /** Never relabel a previous reading as the newly selected city, even on network failure. */

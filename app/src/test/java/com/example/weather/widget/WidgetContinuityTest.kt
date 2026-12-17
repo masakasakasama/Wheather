@@ -37,7 +37,7 @@ class WidgetContinuityTest {
         yield()
         val first = widgetState(moved, latest, null, false, false, 101)
         assertSame(cached, first.snapshot)
-        assertEquals("前回の地点", first.placeLabel())
+        assertEquals("前回・地名未取得", first.placeLabel())
         val fresh = snapshot(moved, 130)
         network.complete(fresh)
         loading.join()
@@ -53,7 +53,7 @@ class WidgetContinuityTest {
             val model = widgetState(old, saved, null, failure, !failure, 150)
             assertSame(saved, model.snapshot)
             assertTrue(model.failed)
-            assertEquals("前回の地点", model.placeLabel())
+            assertEquals("前回・地名未取得", model.placeLabel())
             assertEquals(100L, model.snapshot?.updatedAtMillis)
         }
     }
