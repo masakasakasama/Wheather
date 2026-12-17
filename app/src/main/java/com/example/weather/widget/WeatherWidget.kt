@@ -112,8 +112,11 @@ internal fun WidgetWeatherState.placeLabel(): String {
         return if (previous) "拠点・前回：$name" else "拠点・$name"
     }
     val place = snapshot?.location ?: return selectedLocation?.displayCity() ?: "現在地"
-    if (!previous) return place.displayCity()
-    return if (place.isDeviceLocation()) "前回の地点" else "前回：${place.displayCity()}"
+    if (place.isDeviceLocation()) {
+        if (previous) return devicePlaceName?.let { "前回：$it" } ?: "前回・地名未取得"
+        return devicePlaceName ?: "現在地"
+    }
+    return if (previous) "前回：${place.displayCity()}" else place.displayCity()
 }
 
 class WeatherWidgetReceiver : CachedWidgetReceiver() {

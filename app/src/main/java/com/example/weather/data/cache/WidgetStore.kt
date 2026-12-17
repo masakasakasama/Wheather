@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -54,6 +56,9 @@ internal class WidgetStore(
     private val baseKey = stringPreferencesKey("widget_base_identity")
     private val baseIds = stringSetPreferencesKey("widget_base_ids")
     private val app = stringPreferencesKey("weather_snapshot")
+    private val nameLock = Mutex()
+    private val nameCoordinates = stringPreferencesKey("widget_current_name_coordinates")
+    private val deviceName = stringPreferencesKey("widget_current_name")
     private val oldDevice = stringPreferencesKey("widget_last_device")
     private val oldPinned = stringPreferencesKey("widget_last_pinned")
     private val slots = WidgetMode.entries.associateWith { mode ->
@@ -124,6 +129,31 @@ internal class WidgetStore(
             .filter { mode.matches(it.location, p) }.maxByOrNull { it.updatedAtMillis }
     }
 
+    // identityKey() intentionally collapses every device fix. A label must match the
+    // actual forecast coordinates instead, including on upgrades and process restarts.
+    private fun WeatherLocation.coordinates() = "$latitude,$longitude"
+
+    private fun Preferences.nameFor(place: WeatherLocation): String? =
+        this[deviceName]?.takeIf { place.isDeviceLocation() && this[nameCoordinates] == place.coordinates() }
+
+    /** Resolve outside the DataStore transaction. Neither a late reply nor a failure
+     * can replace a newer city's name, change the forecast timestamp or certify a fix. */
+    suspend fun resolveCurrentName(resolve: suspend (WeatherLocation) -> String?): Boolean = nameLock.withLock {
+        val before = store.data.first()
+        val place = cached(before, WidgetMode.CURRENT)?.location ?: return@withLock false
+        if (before.nameFor(place) != null) return@withLock false
+        val name = resolve(place)?.trim()?.takeIf { it.isNotEmpty() && it != place.name && it != "前回の地点" }
+            ?: return@withLock false
+        var changed = false
+        store.edit { p ->
+            if (cached(p, WidgetMode.CURRENT)?.location != place) return@edit
+            p[nameCoordinates] = place.coordinates()
+            p[deviceName] = name
+            changed = true
+        }
+        changed
+    }
+
     fun state(id: Int) = store.data.map { p ->
         val settings = p.settings()
         val mode = settings.mode(id)
@@ -136,7 +166,10 @@ internal class WidgetStore(
             // v1.0.85 background forecasts could be made from an old GPS fix.
             // Reuse that reading immediately, but do not certify it as a fresh fix.
             val legacyDevice = mode == WidgetMode.CURRENT && p[slot.snapshot] == null
-            widgetState(target, snapshot, null, failed, legacyDevice).copy(mode = mode)
+            widgetState(target, snapshot, null, failed, legacyDevice).copy(
+                mode = mode,
+                devicePlaceName = p.nameFor(target),
+            )
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
@@ -163,6 +196,21 @@ internal class WidgetStore(
             request = WidgetRequest(mode, base, slots.getValue(mode).advance(p))
         }
         return request
+    }
+
+    /** A worker can observe a move before the replacement forecast is ready. */
+    suspend fun markPreviousIfMoved(request: WidgetRequest, fix: WeatherLocation): Boolean {
+        val slot = slots.getValue(WidgetMode.CURRENT)
+        var changed = false
+        store.edit { p ->
+            if (request.mode != WidgetMode.CURRENT || p[slot.epoch] != request.generation) return@edit
+            val last = cached(p, WidgetMode.CURRENT) ?: return@edit
+            if (last.location != fix && p[slot.failed] != true) {
+                p[slot.failed] = true
+                changed = true
+            }
+        }
+        return changed
     }
 
     suspend fun finish(request: WidgetRequest, target: WeatherLocation?, snapshot: WeatherSnapshot?) {

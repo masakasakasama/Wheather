@@ -26,6 +26,7 @@ import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
 import com.example.weather.data.model.toWeatherLocation
+import com.example.weather.ui.resolvePlaceName
 import com.example.weather.widget.WeatherSquareWidget
 import com.example.weather.widget.WeatherWidget
 import kotlinx.coroutines.CancellationException
@@ -140,6 +141,7 @@ class WeatherRepository(
                 if (publishWidget) cache.markFailed(location)
             }
             updateWidgets()
+            if (publishWidget && location.isDeviceLocation()) refreshWidgetName()
             attempt
         }
 
@@ -148,11 +150,18 @@ class WeatherRepository(
         val ids = installedWeatherWidgets(context).keys
         if (ids.isEmpty()) return@coroutineScope
         val widgets = cache.widgets
-        for (mode in widgets.settings().needed(ids, refreshing)) launch {
+        val settings = widgets.settings()
+        // Resolve a cached/legacy reading in parallel with the fix. In particular,
+        // a background location denial must not block names or a same-point retry.
+        if (ids.any { settings.mode(it) == WidgetMode.CURRENT }) launch { refreshWidgetName() }
+        for (mode in settings.needed(ids, refreshing)) launch {
             val request = widgets.begin(mode) ?: return@launch
             var target = request.base
             val snapshot = try {
-                if (mode == WidgetMode.CURRENT) target = LocationProvider(context).current()?.location
+                if (mode == WidgetMode.CURRENT) {
+                    target = LocationProvider(context).current()?.location
+                    if (target != null && widgets.markPreviousIfMoved(request, target)) updateWidgets()
+                }
                 target?.let { fetch(it).snapshot.enforcePrecipitationConsistency().applyConsumerForecastProjection() }
             } catch (e: CancellationException) {
                 throw e
@@ -161,12 +170,20 @@ class WeatherRepository(
             }
             widgets.finish(request, target, snapshot)
             updateWidgets()
+            if (mode == WidgetMode.CURRENT && snapshot != null) refreshWidgetName()
         }
+    }
+
+    // The first render never waits for Geocoder. Republish only a successfully
+    // matched name, including when Glance has already ended its live composition.
+    private suspend fun refreshWidgetName() {
+        if (cache.widgets.resolveCurrentName { resolvePlaceName(context, it) }) updateWidgets()
     }
 
     internal suspend fun locationUnavailable(previous: WeatherLocation) {
         cache.markFailed(previous)
         updateWidgets()
+        refreshWidgetName()
     }
 
     suspend fun saveLocation(location: WeatherLocation) {

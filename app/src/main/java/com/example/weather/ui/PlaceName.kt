@@ -12,15 +12,42 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
-/** Reverse-geocoded names, keyed by ~100 m rounded coordinates, kept for the app session. */
+/** Device fixes use exact coordinates: even a short move can cross a municipal boundary. */
 private val placeNameCache = ConcurrentHashMap<String, String>()
+
+private fun WeatherLocation.nameKey(locale: Locale): String =
+    if (isDeviceLocation()) "${locale.language}:$latitude,$longitude"
+    else locale.language + String.format(Locale.US, "%.3f,%.3f", latitude, longitude)
+
+/** A display name is not the device-location identity. Cache real successes only. */
+internal suspend fun resolvePlaceName(
+    context: Context,
+    location: WeatherLocation,
+    locale: Locale = Locale.JAPAN,
+): String? {
+    val key = location.nameKey(locale)
+    placeNameCache[key]?.let { return it }
+    val name = try {
+        withTimeoutOrNull(4_000L) {
+            reverseGeocode(context, location.latitude, location.longitude, locale)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    return name?.takeUnless { it == "現在地" || it == "前回の地点" }
+        ?.also { placeNameCache[key] = it }
+}
 
 /**
  * The name to show for [location]. Saved places use their own name. For the device
@@ -35,15 +62,11 @@ fun rememberDisplayPlaceName(location: WeatherLocation): String {
     if (!device && (location.isInJapan() || fallback.none { it in 'ァ'..'ヿ' })) return fallback
     val locale = if (device) Locale.JAPAN else Locale.ENGLISH
     val context = LocalContext.current.applicationContext
-    val cacheKey = locale.language + String.format(Locale.US, "%.3f,%.3f", location.latitude, location.longitude)
+    val cacheKey = location.nameKey(locale)
     // produceState alone retains the previous value until the next coroutine starts.
     return key(cacheKey) {
         val resolved by produceState(initialValue = placeNameCache[cacheKey]) {
-            if (value == null) {
-                value = runCatching { reverseGeocode(context, location.latitude, location.longitude, locale) }
-                    .getOrNull()
-                    ?.also { placeNameCache[cacheKey] = it }
-            }
+            if (value == null) value = resolvePlaceName(context, location, locale)
         }
         resolved ?: fallback
     }
@@ -70,9 +93,9 @@ private suspend fun reverseGeocode(context: Context, latitude: Double, longitude
             )
         }
     } else {
-        withContext(Dispatchers.IO) {
+        runInterruptible(Dispatchers.IO) {
             @Suppress("DEPRECATION")
-            runCatching { geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull() }.getOrNull()
+            geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
         }
     }
     return address?.let {

@@ -13,6 +13,8 @@ import com.example.weather.data.model.TemperatureAccuracyState
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.identityKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -58,7 +60,7 @@ class WidgetLocationTest {
         assertEquals("現在地", widgets.state(1).first().placeLabel())
         preferences.edit { it[stringPreferencesKey("widget_last_device")] = Json.encodeToString(reading(gps)) }
         assertEquals(gps, widgets.state(1).first().snapshot?.location)
-        assertEquals("前回の地点", widgets.state(1).first().placeLabel())
+        assertEquals("前回・地名未取得", widgets.state(1).first().placeLabel())
         assertEquals(other, cache.readLocationOnce())
     }
 
@@ -137,7 +139,7 @@ class WidgetLocationTest {
         widgets.finish(next, null, null)
         assertTrue(widgets.state(11).first().previous)
         assertFalse(widgets.state(10).first().failed)
-        assertEquals("前回の地点", widgets.state(11).first().placeLabel())
+        assertEquals("前回・地名未取得", widgets.state(11).first().placeLabel())
         val moved = gps.copy(latitude = 40.0)
         widgets.finish(widgets.begin(CURRENT)!!, moved, reading(moved, 12.0))
         assertEquals(moved, widgets.state(11).first().snapshot?.location)
@@ -166,7 +168,7 @@ class WidgetLocationTest {
         assertFalse(widgets.state(11).first().failed)
         cache.markFailed(gps)
         cache.saveSnapshotAndTemperatureAccuracy(gps, reading(gps, 12.0), TemperatureAccuracyState(), publishWidget = false)
-        assertEquals("前回の地点", widgets.state(11).first().placeLabel())
+        assertEquals("前回・地名未取得", widgets.state(11).first().placeLabel())
         assertEquals(8.0, widgets.state(11).first().snapshot?.current?.temperatureC)
         cache.saveLocation(base)
         assertTrue(cache.saveSnapshotAndTemperatureAccuracy(base, reading(base), TemperatureAccuracyState()))
@@ -174,6 +176,96 @@ class WidgetLocationTest {
         assertTrue(cache.saveSnapshotAndTemperatureAccuracy(other, reading(other), TemperatureAccuracyState()))
         assertEquals(base, widgets.state(10).first().snapshot?.location)
         assertEquals(gps, widgets.state(11).first().snapshot?.location)
+    }
+
+    @Test fun upgradeResolvesLegacyReadingWithoutClaimingAFixOrChangingItsTime() = runBlocking {
+        cache.saveLocation(other)
+        cache.saveSnapshot(reading(other))
+        preferences.edit { it[stringPreferencesKey("widget_last_device")] = Json.encodeToString(reading(gps)) }
+        assertTrue(widgets.resolveCurrentName { assertEquals(gps, it); "台東区" })
+        val state = widgets.state(1).first()
+        assertEquals("前回：台東区", state.placeLabel())
+        assertTrue(state.previous)
+        assertEquals(now, state.snapshot?.updatedAtMillis)
+        assertEquals(other, cache.readLocationOnce())
+        assertEquals(other, cache.readSnapshotOnce()?.location)
+    }
+
+    @Test fun bothSizesAndNewIdsRestoreTheNameOnFirstReadWithoutChangingModes() = runBlocking {
+        setup()
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps))
+        widgets.finish(widgets.begin(BASE)!!, base, reading(base))
+        assertTrue(widgets.resolveCurrentName { " 新宿区 " })
+        val restored = WeatherCache(preferences, Json).widgets
+        assertFalse(restored.resolveCurrentName { error("A successful name should be reused") })
+        for (id in listOf(11, 89)) {
+            val first = restored.state(id).first()
+            assertEquals("新宿区", first.placeLabel())
+            assertFalse(first.previous)
+            assertEquals("現在地", first.snapshot?.location?.name)
+        }
+        assertEquals("拠点・京都", restored.state(10).first().placeLabel())
+        assertNull(restored.state(10).first().devicePlaceName)
+        assertEquals(BASE, restored.settings().mode(12))
+    }
+
+    @Test fun failedAndPlaceholderNamesRetryAtIdenticalCoordinatesAndAfterGpsFailure() = runBlocking {
+        assertFalse(widgets.resolveCurrentName { error("Nothing to resolve") })
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps))
+        for (bad in listOf(null, "", "  ", "現在地", "前回の地点")) {
+            assertFalse(widgets.resolveCurrentName { bad })
+            assertNull(widgets.state(11).first().devicePlaceName)
+        }
+        widgets.finish(widgets.begin(CURRENT)!!, null, null)
+        assertTrue(widgets.resolveCurrentName { "大阪市" })
+        assertEquals("前回：大阪市", widgets.state(11).first().placeLabel())
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps, 10.0, now + 50))
+        assertEquals("大阪市", widgets.state(11).first().placeLabel())
+        assertEquals(10.0, widgets.state(11).first().snapshot?.current?.temperatureC)
+    }
+
+    @Test fun movementNeverPutsTheNewNameOnOldWeatherOrViceVersa() = runBlocking {
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps))
+        assertTrue(widgets.resolveCurrentName { "横浜市" })
+        val next = widgets.begin(CURRENT)!!
+        val moved = gps.copy(latitude = 40.0)
+        assertTrue(widgets.markPreviousIfMoved(next, moved))
+        assertEquals("前回：横浜市", widgets.state(11).first().placeLabel())
+        widgets.finish(next, moved, null)
+        assertEquals("前回：横浜市", widgets.state(11).first().placeLabel())
+        widgets.finish(widgets.begin(CURRENT)!!, moved, reading(moved, 15.0, now + 1))
+        assertFalse(widgets.markPreviousIfMoved(next, gps))
+        assertEquals("現在地", widgets.state(11).first().placeLabel())
+        assertFalse(widgets.resolveCurrentName { null })
+        assertTrue(widgets.resolveCurrentName { assertEquals(moved, it); "盛岡市" })
+        assertEquals("盛岡市", widgets.state(11).first().placeLabel())
+        assertEquals(15.0, widgets.state(11).first().snapshot?.current?.temperatureC)
+    }
+
+    @Test fun delayedLookupNeverBlocksCachedDisplayOrOverwritesANewerAppLocation() = runBlocking {
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps))
+        val started = CompletableDeferred<Unit>()
+        val name = CompletableDeferred<String>()
+        val pending = async {
+            widgets.resolveCurrentName { started.complete(Unit); name.await() }
+        }
+        started.await()
+        assertEquals(gps, widgets.state(11).first().snapshot?.location)
+        val moved = gps.copy(longitude = gps.longitude + 0.0001)
+        cache.saveLocation(moved)
+        assertTrue(cache.saveSnapshotAndTemperatureAccuracy(moved, reading(moved), TemperatureAccuracyState()))
+        name.complete("古い市")
+        assertFalse(pending.await())
+        assertNull(widgets.state(11).first().devicePlaceName)
+        assertTrue(widgets.resolveCurrentName { "新しい市" })
+        assertEquals("新しい市", widgets.state(11).first().placeLabel())
+    }
+
+    @Test fun agedWeatherRetainsItsRealNameAndStaleMarker() = runBlocking {
+        widgets.finish(widgets.begin(CURRENT)!!, gps, reading(gps, time = now - 7_200_000L))
+        assertTrue(widgets.resolveCurrentName { "福岡市" })
+        assertEquals("前回：福岡市", widgets.state(11).first().placeLabel())
+        assertFalse(widgets.state(11).first().failed)
     }
 
     @Test fun refreshPlanDeduplicatesWidgetsAndSkipsAlreadyRefreshingSource() = runBlocking {
