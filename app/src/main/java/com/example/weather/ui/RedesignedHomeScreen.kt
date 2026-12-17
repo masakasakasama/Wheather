@@ -80,6 +80,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1058,7 +1061,15 @@ private fun RedesignLocationDialog(
                     }
                 }
                 item { HorizontalDivider() }
-                item { TextButton(onClick = onUseDeviceLocation) { Text("現在地を使う") } }
+                item {
+                    val context = LocalContext.current
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onUseDeviceLocation) { Text("現在地を使う") }
+                        TextButton(onClick = { context.startActivity(Intent(context, WidgetConfigActivity::class.java)) }) {
+                            Text("ウィジェット設定")
+                        }
+                    }
+                }
                 items(state.savedLocations) { location ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clickable { onSelectLocation(location) }, verticalAlignment = Alignment.CenterVertically) {

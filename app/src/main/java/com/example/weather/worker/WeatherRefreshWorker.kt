@@ -12,6 +12,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.workDataOf
 import com.example.weather.AppServices
+import com.example.weather.data.model.isDeviceLocation
 import java.util.concurrent.TimeUnit
 
 class WeatherRefreshWorker(
@@ -20,13 +21,14 @@ class WeatherRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         AppServices.init(applicationContext)
-        val result = AppServices.repository.refresh()
-        // The repository updates both widget types after publication or failure.
-        // Launcher requests should not send scheduled weather notifications.
+        // A host/configuration request updates widgets only, not app selection or alerts.
         if (inputData.getBoolean(WIDGET_ONLY, false)) {
-            return if (result.isSuccess) Result.success() else Result.failure()
+            AppServices.repository.refreshWidgets()
+            return Result.success()
         }
+        val result = AppServices.repository.refresh()
         val snapshot = result.getOrNull()
+        AppServices.repository.refreshWidgets(snapshot?.location?.takeUnless { it.isDeviceLocation() })
         val disasterSummary = snapshot?.let {
             AppServices.disasterClient.fetchSummary(it.location).getOrNull()
         }
@@ -41,12 +43,13 @@ class WeatherRefreshWorker(
         private const val UNIQUE_NAME = "weather_refresh"
         private const val WIDGET_ONLY = "weather_widget_once"
 
-        fun onWidgetUpdate(context: Context) {
+        fun onWidgetUpdate(context: Context, configurationChanged: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<WeatherRefreshWorker>()
                 .setInputData(workDataOf(WIDGET_ONLY to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_ONLY, ExistingWorkPolicy.KEEP, request)
+            val policy = if (configurationChanged) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_ONLY, policy, request)
         }
 
         fun enqueue(context: Context) {

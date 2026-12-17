@@ -1,7 +1,10 @@
 package com.example.weather.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import com.example.weather.data.cache.WidgetMode
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.example.weather.data.cache.WidgetWeatherState
@@ -56,7 +59,24 @@ import com.example.weather.ui.nextHours
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-class WeatherWidget : GlanceAppWidget() {
+internal fun installedWeatherWidgets(context: Context): Map<Int, String> = buildMap {
+    val manager = AppWidgetManager.getInstance(context)
+    for ((receiver, label) in listOf(
+        WeatherWidgetReceiver::class.java to "横長",
+        WeatherSquareWidgetReceiver::class.java to "2×2",
+    )) {
+        for (id in manager.getAppWidgetIds(ComponentName(context, receiver))) put(id, label)
+    }
+}
+
+abstract class LocationWidget : GlanceAppWidget() {
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+        AppServices.cache.widgets.configure(mapOf(widgetId to WidgetMode.CURRENT), null)
+    }
+}
+
+class WeatherWidget : LocationWidget() {
     override val sizeMode = SizeMode.Responsive(
         setOf(
             DpSize(110.dp, 72.dp),
@@ -67,7 +87,7 @@ class WeatherWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         AppServices.init(context)
-        val updates = AppServices.cache.widgetWeather
+        val updates = AppServices.cache.widgets.state(GlanceAppWidgetManager(context).getAppWidgetId(id))
         val first = updates.first()
         provideContent {
             // updateAll may reuse a live Glance composition. Follow commits instead of
@@ -87,7 +107,11 @@ abstract class CachedWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 internal fun WidgetWeatherState.placeLabel(): String {
-    val place = snapshot?.location ?: return selectedLocation.displayCity()
+    if (mode == WidgetMode.BASE) {
+        val name = selectedLocation?.displayCity() ?: return "拠点未設定"
+        return if (previous) "拠点・前回：$name" else "拠点・$name"
+    }
+    val place = snapshot?.location ?: return selectedLocation?.displayCity() ?: "現在地"
     if (!previous) return place.displayCity()
     return if (place.isDeviceLocation()) "前回の地点" else "前回：${place.displayCity()}"
 }
@@ -96,12 +120,12 @@ class WeatherWidgetReceiver : CachedWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherWidget()
 }
 
-class WeatherSquareWidget : GlanceAppWidget() {
+class WeatherSquareWidget : LocationWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         AppServices.init(context)
-        val updates = AppServices.cache.widgetWeather
+        val updates = AppServices.cache.widgets.state(GlanceAppWidgetManager(context).getAppWidgetId(id))
         val first = updates.first()
         provideContent {
             // updateAll may reuse a live Glance composition. Follow commits instead of
@@ -128,7 +152,7 @@ private fun WeatherWidgetContent(weather: WidgetWeatherState) {
         .padding(12.dp)
 
     when {
-        snapshot == null -> EmptyWidget(place, weather.failed, modifier)
+        snapshot == null -> EmptyWidget(weather, modifier)
         size.width < 180.dp -> SmallWidget(snapshot, place, modifier)
         size.height < 160.dp -> MediumWidget(snapshot, place, modifier)
         else -> LargeWidget(snapshot, place, modifier)
@@ -136,11 +160,17 @@ private fun WeatherWidgetContent(weather: WidgetWeatherState) {
 }
 
 @androidx.compose.runtime.Composable
-private fun EmptyWidget(selectedLocationName: String, failed: Boolean, modifier: GlanceModifier) {
+private fun EmptyWidget(weather: WidgetWeatherState, modifier: GlanceModifier) {
+    val message = when {
+        weather.mode == WidgetMode.BASE && weather.selectedLocation == null -> "アプリの＋ → ウィジェット設定"
+        weather.failed && weather.mode == WidgetMode.CURRENT -> "アプリで現在地を確認"
+        weather.failed -> "取得失敗・次回更新待ち"
+        else -> "天気を取得中"
+    }
     Column(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text("📍 ${selectedLocationName.substringBefore(" (")}", style = widgetText(15, bold = true), maxLines = 1)
+        Text("📍 ${weather.placeLabel().substringBefore(" (")}", style = widgetText(15, bold = true), maxLines = 1)
         Spacer(GlanceModifier.height(6.dp))
-        Text(if (failed) "取得失敗・タップで再試行" else "天気未取得・タップで更新", style = widgetText(11, muted = true))
+        Text(message, style = widgetText(11, muted = true))
     }
 }
 
@@ -151,7 +181,7 @@ private fun WeatherSquareWidgetContent(weather: WidgetWeatherState) {
     val size = LocalSize.current
     val modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())
     if (snapshot == null) {
-        EmptyWidget(place, weather.failed, modifier.background(Color(0xFF102135)).padding(10.dp))
+        EmptyWidget(weather, modifier.background(Color(0xFF102135)).padding(10.dp))
         return
     }
     val date = LocalDate.now(snapshot.forecastZoneId())

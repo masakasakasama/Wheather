@@ -10,6 +10,9 @@ import com.example.weather.data.api.OpenMeteoClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.cache.WeatherCache
+import com.example.weather.data.cache.WidgetMode
+import com.example.weather.location.LocationProvider
+import com.example.weather.widget.installedWeatherWidgets
 import com.example.weather.data.model.LocationSearchResult
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.WeatherLocation
@@ -29,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -61,79 +65,107 @@ class WeatherRepository(
 
     suspend fun cachedWeatherOnce(): WeatherSnapshot? = cache.readSnapshotOnce()
 
-    suspend fun refresh(): Result<WeatherSnapshot> = refresh(cache.readLocationOnce())
+    private suspend fun fetch(location: WeatherLocation): TemperatureConsensusResult = coroutineScope {
+        val useJmaServices = location.isInJapan()
+        val forecast = async { openMeteoClient.fetchForecast(location) }
+        val temperatureModels = async {
+            runCatching { openMeteoClient.fetchTemperatureModels(location) }.getOrNull()
+        }
+        val observation = async {
+            if (useJmaServices) {
+                runCatching {
+                    amedasClient.latestTemperature(location) { forecast.await().locationElevationM }
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val airQuality = async {
+            runCatching { airQualityClient.fetchAirQuality(location) }.getOrNull()
+        }
+        val radar = async {
+            if (useJmaServices) {
+                runCatching { radarClient.latestPrecipitation(location) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val nowcast = async {
+            if (useJmaServices) {
+                runCatching { radarClient.latestNowcast(location) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val accuracy = async { cache.readTemperatureAccuracyOnce() }
+        val consensus = temperatureConsensusEngine.apply(
+            base = forecast.await(),
+            modelForecast = temperatureModels.await(),
+            observation = observation.await(),
+            previousAccuracyState = accuracy.await(),
+        )
+        consensus.copy(
+            snapshot = consensus.snapshot.copy(
+                airQuality = airQuality.await(),
+                radarPrecipitation = radar.await(),
+                radarNowcast = nowcast.await(),
+            ),
+        )
+    }
 
-    suspend fun refresh(location: WeatherLocation): Result<WeatherSnapshot> = refreshMutex.withLock {
-        if (cache.readLocationOnce() != location) {
-            return@withLock Result.failure(IllegalStateException("Selection changed before refresh"))
-        }
-        val attempt = runCatching {
-            val result = coroutineScope {
-                val useJmaServices = location.isInJapan()
-                val forecast = async { openMeteoClient.fetchForecast(location) }
-                val temperatureModels = async {
-                    runCatching { openMeteoClient.fetchTemperatureModels(location) }.getOrNull()
-                }
-                val observation = async {
-                    if (useJmaServices) {
-                        runCatching {
-                            amedasClient.latestTemperature(location) { forecast.await().locationElevationM }
-                        }.getOrNull()
-                    } else {
-                        null
-                    }
-                }
-                val airQuality = async {
-                    runCatching { airQualityClient.fetchAirQuality(location) }.getOrNull()
-                }
-                val radar = async {
-                    if (useJmaServices) {
-                        runCatching { radarClient.latestPrecipitation(location) }.getOrNull()
-                    } else {
-                        null
-                    }
-                }
-                val nowcast = async {
-                    if (useJmaServices) {
-                        runCatching { radarClient.latestNowcast(location) }.getOrNull()
-                    } else {
-                        null
-                    }
-                }
-                val accuracy = async { cache.readTemperatureAccuracyOnce() }
-                val consensus = temperatureConsensusEngine.apply(
-                    base = forecast.await(),
-                    modelForecast = temperatureModels.await(),
-                    observation = observation.await(),
-                    previousAccuracyState = accuracy.await(),
-                )
-                consensus.copy(
-                    snapshot = consensus.snapshot.copy(
-                        airQuality = airQuality.await(),
-                        radarPrecipitation = radar.await(),
-                        radarNowcast = nowcast.await(),
-                    ),
-                )
+    // Scheduled forecasts use stored coordinates. They must not make an old GPS fix look new.
+    suspend fun refresh(): Result<WeatherSnapshot> {
+        val location = cache.readLocationOnce()
+        return refresh(location, publishWidget = !location.isDeviceLocation())
+    }
+
+    suspend fun refresh(location: WeatherLocation, publishWidget: Boolean = true): Result<WeatherSnapshot> =
+        refreshMutex.withLock {
+            if (cache.readLocationOnce() != location) {
+                return@withLock Result.failure(IllegalStateException("Selection changed before refresh"))
             }
-            val snapshot = result.snapshot
-                .enforcePrecipitationConsistency()
-                .applyConsumerForecastProjection()
-            Log.d(DIAGNOSTIC_TAG, snapshot.decisionDiagnostics())
-            if (!cache.saveSnapshotAndTemperatureAccuracy(location, snapshot, result.accuracyState)) {
-                return@withLock Result.failure(IllegalStateException("Discarded obsolete forecast"))
+            val attempt = runCatching {
+                val result = fetch(location)
+                val snapshot = result.snapshot
+                    .enforcePrecipitationConsistency()
+                    .applyConsumerForecastProjection()
+                Log.d(DIAGNOSTIC_TAG, snapshot.decisionDiagnostics())
+                if (!cache.saveSnapshotAndTemperatureAccuracy(location, snapshot, result.accuracyState, publishWidget)) {
+                    return@withLock Result.failure(IllegalStateException("Discarded obsolete forecast"))
+                }
+                snapshot
             }
-            snapshot
+            attempt.exceptionOrNull()?.let {
+                if (it is CancellationException) throw it
+                if (publishWidget) cache.markFailed(location)
+            }
+            updateWidgets()
+            attempt
         }
-        attempt.exceptionOrNull()?.let {
-            if (it is CancellationException) throw it
-            cache.markFailed(location)
+
+    /** Refresh each requested source once, independently, never changing the app or notifications. */
+    internal suspend fun refreshWidgets(refreshing: WeatherLocation? = null) = coroutineScope {
+        val ids = installedWeatherWidgets(context).keys
+        if (ids.isEmpty()) return@coroutineScope
+        val widgets = cache.widgets
+        for (mode in widgets.settings().needed(ids, refreshing)) launch {
+            val request = widgets.begin(mode) ?: return@launch
+            var target = request.base
+            val snapshot = try {
+                if (mode == WidgetMode.CURRENT) target = LocationProvider(context).current()?.location
+                target?.let { fetch(it).snapshot.enforcePrecipitationConsistency().applyConsumerForecastProjection() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            widgets.finish(request, target, snapshot)
+            updateWidgets()
         }
-        updateWidgets()
-        attempt
     }
 
     internal suspend fun locationUnavailable(previous: WeatherLocation) {
-        cache.markFailed(previous, locationFailure = true)
+        cache.markFailed(previous)
         updateWidgets()
     }
 
@@ -170,6 +202,7 @@ class WeatherRepository(
         val current = cache.readSavedLocationsOnce()
         val next = current.filterNot { it.identityKey() == location.identityKey() }
         cache.saveLocations(next.ifEmpty { current.take(1) })
+        updateWidgets()
         val selected = cache.readLocationOnce()
         if (selected.identityKey() == location.identityKey()) {
             val replacement = next.firstOrNull() ?: current.first()
