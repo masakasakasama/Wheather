@@ -481,6 +481,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         val sequence = ++weatherRefreshSequence
         weatherRefreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            // Even with a pinned city open, a CURRENT widget can acquire a fresh foreground fix.
+            launch { repository.refreshWidgets(refreshing = location) }
             repository.refresh(location)
                 .onFailure { error ->
                     if (sequence != weatherRefreshSequence) return@onFailure

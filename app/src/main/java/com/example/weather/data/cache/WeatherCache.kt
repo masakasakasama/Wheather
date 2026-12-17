@@ -1,8 +1,8 @@
 package com.example.weather.data.cache
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,22 +16,20 @@ import com.example.weather.data.model.canonicalizedSavedLocations
 import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.sameSavedPlaceAs
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private val Context.weatherDataStore by preferencesDataStore(name = "weather")
 
-data class WidgetWeatherState(
-    val selectedLocation: WeatherLocation,
+internal data class WidgetWeatherState(
+    val selectedLocation: WeatherLocation?,
     val snapshot: WeatherSnapshot?,
     val previous: Boolean,
     val failed: Boolean,
+    val mode: WidgetMode = WidgetMode.CURRENT,
 )
 
 /** Never relabel a previous reading as the newly selected city, even on network failure. */
@@ -62,25 +60,26 @@ internal fun canPublish(
 ): Boolean = selected == requested && incoming.location == requested &&
     (latest == null || latest.updatedAtMillis <= incoming.updatedAtMillis)
 
-class WeatherCache(
-    private val context: Context,
+class WeatherCache internal constructor(
+    private val store: DataStore<Preferences>,
     private val json: Json,
 ) {
+    constructor(context: Context, json: Json) : this(context.weatherDataStore, json)
+
+    internal val widgets = WidgetStore(store, json, ::places, ::decodeConsistentSnapshot)
     private val snapshotKey = stringPreferencesKey("weather_snapshot")
     private val lastDevice = stringPreferencesKey("widget_last_device")
     private val lastPinned = stringPreferencesKey("widget_last_pinned")
-    private val refreshFailed = booleanPreferencesKey("widget_refresh_failed")
-    private val fixUnavailable = booleanPreferencesKey("widget_fix_unavailable")
     private val locationKey = stringPreferencesKey("selected_location")
     private val savedLocationsKey = stringPreferencesKey("saved_locations")
     private val notificationSettingsKey = stringPreferencesKey("notification_settings")
     private val temperatureAccuracyKey = stringPreferencesKey("temperature_accuracy")
 
-    val snapshot: Flow<WeatherSnapshot?> = context.weatherDataStore.data.map { preferences ->
+    val snapshot: Flow<WeatherSnapshot?> = store.data.map { preferences ->
         preferences[snapshotKey]?.let(::decodeConsistentSnapshot)
     }
 
-    private val storedLocation: Flow<WeatherLocation?> = context.weatherDataStore.data.map { preferences ->
+    private val storedLocation: Flow<WeatherLocation?> = store.data.map { preferences ->
         preferences[locationKey]?.let { runCatching { json.decodeFromString<WeatherLocation>(it) }.getOrNull() }
     }
 
@@ -89,15 +88,16 @@ class WeatherCache(
     // No explicit choice is different from pinning the first preset, even if a widget cached weather.
     suspend fun readStoredLocationOnce(): WeatherLocation? = storedLocation.first()
 
-    val savedLocations: Flow<List<WeatherLocation>> = context.weatherDataStore.data.map { preferences ->
+    val savedLocations: Flow<List<WeatherLocation>> = store.data.map { places(it) }
+
+    private fun places(preferences: Preferences) =
         preferences[savedLocationsKey]
             ?.let { runCatching { json.decodeFromString<List<WeatherLocation>>(it) }.getOrNull() }
             ?.takeIf { it.isNotEmpty() }
             ?.canonicalizedSavedLocations()
             ?: PresetLocations
-    }
 
-    val notificationSettings: Flow<NotificationSettings> = context.weatherDataStore.data.map { preferences ->
+    val notificationSettings: Flow<NotificationSettings> = store.data.map { preferences ->
         preferences[notificationSettingsKey]
             ?.let { runCatching { json.decodeFromString<NotificationSettings>(it) }.getOrNull() }
             ?: NotificationSettings()
@@ -109,20 +109,10 @@ class WeatherCache(
         ?.let { runCatching { json.decodeFromString<WeatherLocation>(it) }.getOrNull() }
         ?: PresetLocations.first()
 
-    // One atomic preferences read, independent of the network/refresh mutex. The normal
-    // snapshot is also the upgrade path for widgets installed before this cache existed.
-    val widgetWeather: Flow<WidgetWeatherState> = context.weatherDataStore.data.map { prefs ->
-        val selected = prefs.selection()
-        val latest = prefs[snapshotKey]?.let(::decodeConsistentSnapshot)
-        val backup = if (latest?.location?.sameSavedPlaceAs(selected) == true) null else
-            prefs[if (selected.isDeviceLocation()) lastDevice else lastPinned]?.let(::decodeConsistentSnapshot)
-        widgetState(selected, latest, backup, prefs[refreshFailed] == true, prefs[fixUnavailable] == true)
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
-
-    suspend fun markFailed(requested: WeatherLocation, locationFailure: Boolean = false) {
-        context.weatherDataStore.edit { prefs ->
+    suspend fun markFailed(requested: WeatherLocation) {
+        store.edit { prefs ->
             if (prefs.selection() == requested) {
-                prefs[if (locationFailure) fixUnavailable else refreshFailed] = true
+                widgets.onAppResult(prefs, requested, null)
             }
         }
     }
@@ -133,7 +123,7 @@ class WeatherCache(
 
     suspend fun readNotificationSettingsOnce(): NotificationSettings = notificationSettings.first()
 
-    suspend fun readTemperatureAccuracyOnce(): TemperatureAccuracyState = context.weatherDataStore.data.map { preferences ->
+    suspend fun readTemperatureAccuracyOnce(): TemperatureAccuracyState = store.data.map { preferences ->
         preferences[temperatureAccuracyKey]
             ?.let { runCatching { json.decodeFromString<TemperatureAccuracyState>(it) }.getOrNull() }
             ?: TemperatureAccuracyState()
@@ -143,7 +133,7 @@ class WeatherCache(
         val consistentSnapshot = snapshot
             .enforcePrecipitationConsistency()
             .applyConsumerForecastProjection()
-        context.weatherDataStore.edit { preferences ->
+        store.edit { preferences ->
             preferences[snapshotKey] = json.encodeToString(consistentSnapshot)
         }
     }
@@ -152,12 +142,13 @@ class WeatherCache(
         requested: WeatherLocation,
         snapshot: WeatherSnapshot,
         accuracyState: TemperatureAccuracyState,
+        publishWidget: Boolean = true,
     ): Boolean {
         val consistentSnapshot = snapshot
             .enforcePrecipitationConsistency()
             .applyConsumerForecastProjection()
         var published = false
-        context.weatherDataStore.edit { prefs ->
+        store.edit { prefs ->
             val raw = prefs[snapshotKey]
             val latest = raw?.let(::decodeConsistentSnapshot)
             // Re-check inside the write transaction: a location change can race network completion.
@@ -173,23 +164,23 @@ class WeatherCache(
             }
             prefs[snapshotKey] = json.encodeToString(consistentSnapshot)
             prefs[temperatureAccuracyKey] = json.encodeToString(accuracyState)
-            prefs.remove(refreshFailed)
+            if (publishWidget) widgets.onAppResult(prefs, requested, consistentSnapshot)
             published = true
         }
         return published
     }
 
     suspend fun saveLocation(location: WeatherLocation) {
-        context.weatherDataStore.edit { preferences ->
-            if (preferences.selection() != location) preferences.remove(refreshFailed)
-            if (location.isDeviceLocation()) preferences.remove(fixUnavailable)
+        store.edit { preferences ->
+            if (location.isDeviceLocation()) widgets.deviceMoved(preferences, location)
             preferences[locationKey] = json.encodeToString(location)
         }
     }
 
     suspend fun saveLocations(locations: List<WeatherLocation>) {
-        context.weatherDataStore.edit { preferences ->
+        store.edit { preferences ->
             preferences[savedLocationsKey] = json.encodeToString(locations.canonicalizedSavedLocations())
+            widgets.removeMissingBase(preferences)
             for (key in listOf(lastDevice, lastPinned)) {
                 val old = preferences[key]?.let(::decodeConsistentSnapshot)?.location ?: continue
                 if (locations.none { it.sameSavedPlaceAs(old) }) preferences.remove(key)
@@ -198,7 +189,7 @@ class WeatherCache(
     }
 
     suspend fun saveNotificationSettings(settings: NotificationSettings) {
-        context.weatherDataStore.edit { preferences ->
+        store.edit { preferences ->
             preferences[notificationSettingsKey] = json.encodeToString(settings)
         }
     }
