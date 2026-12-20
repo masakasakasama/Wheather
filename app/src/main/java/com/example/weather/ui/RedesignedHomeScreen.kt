@@ -82,6 +82,7 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +96,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
+import com.example.weather.data.api.JmaRegionalForecast
+import com.example.weather.data.api.JmaForecastZone
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
 import com.example.weather.data.model.NotificationSettings
@@ -171,6 +174,7 @@ fun RedesignedHomeScreen(
         }
     }
     val forecastTime = snapshot?.let { Instant.ofEpochMilli(nowMillis).atZone(it.forecastZoneId()).toLocalDateTime() }
+    val regional = state.regionalForecastForSelected(nowMillis)
     val currentObservation = state.readingForSelectedLocation()?.freshObservation(nowMillis)
     val wetHere = currentObservation?.takeIf { it.echo == RadarEcho.AT_POINT }
     val currentCode = if (wetHere != null) 65 else snapshot?.current?.weatherCode
@@ -203,6 +207,9 @@ fun RedesignedHomeScreen(
             if (snapshot != null && forecastTime != null) {
                 item(key = "forecast_days") { Box(shift) { TodayTomorrowSection(snapshot, forecastTime) { selectedDay = it } } }
                 item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime) } }
+            }
+            if (regional != null) item(key = "official_regional_forecast") {
+                Box(shift) { OfficialRegionalSection(regional, nowMillis) }
             }
 
             state.errorMessage?.let { message ->
@@ -639,7 +646,7 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
         }
     SectionCard {
         val showAmount = hours.any { (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).let { s -> s.hasRain || s == WeatherScene.SNOW || s == WeatherScene.SNOW_SHOWER } }
-        SectionTitle("1時間ごとの予報", trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
+        SectionTitle("1時間ごとの予報", subtitle = "地点モデル", trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
         if (hours.isEmpty()) {
             Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
             return@SectionCard
@@ -726,6 +733,33 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OfficialRegionalSection(forecast: JmaRegionalForecast, nowMillis: Long) {
+    val localToday = Instant.ofEpochMilli(nowMillis).atZone(JmaForecastZone).toLocalDate()
+    val days = listOf("今日" to localToday, "明日" to localToday.plusDays(1)).mapNotNull { (label, date) ->
+        forecast.weatherByDate[date]?.let { label to it }
+    }
+    if (days.isEmpty()) return
+    val issued = Instant.ofEpochMilli(forecast.issuedAtMillis).atZone(JmaForecastZone)
+        .format(DateTimeFormatter.ofPattern("M/d H:mm"))
+    val uriHandler = LocalUriHandler.current
+    SectionCard {
+        SectionTitle("気象庁の広域予報", subtitle = "${forecast.areaName} ・ $issued 発表")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            days.forEach { (label, text) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label, color = RedesignBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text, color = RedesignText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                }
+            }
+            Text("区域全体の予報。地点ごとの時間別予報とは別です。", color = RedesignMuted, fontSize = 11.sp)
+        }
+        TextButton(onClick = { runCatching { uriHandler.openUri(forecast.sourceUrl) } }, modifier = Modifier.padding(horizontal = 5.dp)) {
+            Text("出典：気象庁ホームページ", color = RedesignBlue, fontSize = 12.sp)
         }
     }
 }
