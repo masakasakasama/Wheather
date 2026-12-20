@@ -5,13 +5,11 @@ import android.graphics.BitmapFactory
 import com.example.weather.data.model.RadarFrame
 import com.example.weather.data.model.RadarNowcast
 import com.example.weather.data.model.RadarNowcastStep
-import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.RadarPixelSample
 import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.RadarTargetTime
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
-import com.example.weather.data.model.observedRadarEcho
 import com.example.weather.data.model.radarIntensityLowerBound
 import com.example.weather.data.model.radarTilePosition
 import com.example.weather.data.model.representativeRadarIntensity
@@ -21,43 +19,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 class JmaRadarClient(
     private val httpClient: OkHttpClient,
     private val json: Json,
 ) {
-    private val observationClient by lazy {
-        httpClient.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
-    }
-
-    /**
-     * Independent, short request for the current-condition card. Only observed frames
-     * and the actual grid point can mark it wet, including the weakest recognised echo.
-     */
-    internal suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
-        if (!location.isInJapan()) return null
-        return withTimeoutOrNull(8_000L) {
-            withContext(Dispatchers.IO) {
-                val latest = targetTimes(OBSERVATION_TARGET_TIMES_URL, observationClient)
-                    .preferHighResolution().filter { it.basetime == it.validtime }
-                    .maxByOrNull { it.validtime } ?: return@withContext null
-                val millis = latest.validtime.toRadarEpochMillis()
-                val frame = frameOf(latest.basetime, latest.validtime)
-                // Do not label a zoom-6 swath (several km/pixel) as the selected point.
-                NOWCAST_ZOOMS.firstNotNullOfOrNull { zoom ->
-                    radarSamples(frame, location, zoom, observationClient)?.let { observedRadarEcho(it, millis) }
-                }
-            }
-        }
-    }
-
     suspend fun latestFrame(): RadarFrame = withContext(Dispatchers.IO) {
         val latest = targetTimes(OBSERVATION_TARGET_TIMES_URL)
             .preferHighResolution()

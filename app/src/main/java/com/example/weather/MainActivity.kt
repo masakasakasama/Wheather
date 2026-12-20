@@ -32,37 +32,26 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.weather.data.api.JmaRegionalForecast
-import com.example.weather.data.api.JmaRegionalReading
 import com.example.weather.data.model.AppUpdateInfo
-import com.example.weather.data.model.DisasterSummary
-import com.example.weather.data.model.LiveRadar
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PresetLocations
 import com.example.weather.data.model.WeatherLocation
-import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.isDeviceLocation
-import com.example.weather.data.model.isInJapan
-import com.example.weather.data.model.sameForecastPlaceAs
 import com.example.weather.location.LocationProvider
 import com.example.weather.location.RefreshTarget
 import com.example.weather.location.foregroundTargets
-import com.example.weather.location.pollForegroundRadar
 import com.example.weather.notification.NotificationOnboarding
 import com.example.weather.notification.NotificationRequest
 import com.example.weather.notification.OnboardingStep
 import com.example.weather.ui.HomeScreen
 import com.example.weather.ui.NotificationOnboardingDialog
 import com.example.weather.ui.WeatherTheme
+import com.example.weather.widget.installedWeatherWidgets
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -148,7 +137,7 @@ class MainActivity : ComponentActivity() {
                 WeatherApp(
                     state = state,
                     appVersionName = BuildConfig.VERSION_NAME,
-                    onRefresh = viewModel::refreshSelected,
+                    onRefreshLocation = viewModel::refreshSelected,
                     onUseDeviceLocation = useDevice,
                     onSelectLocation = { location ->
                         if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
@@ -162,7 +151,7 @@ class MainActivity : ComponentActivity() {
                     onInstallUpdate = viewModel::installUpdate,
                     onOpenUpdateInBrowser = viewModel::openUpdateInBrowser,
                     onDismissUpdate = viewModel::dismissUpdate,
-                    onDismissError = viewModel::dismissError,
+                    onDismissInstallError = viewModel::dismissInstallError,
                 )
 
                 val step = onboardingStep
@@ -204,31 +193,21 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
     private var locationSearchJob: Job? = null
     private var locationSearchSequence = 0
-    private var weatherRefreshJob: Job? = null
-    private var weatherRefreshSequence = 0
+    private var widgetRefreshJob: Job? = null
     private var foregroundRefreshJob: Job? = null
-    private var radarRefreshJob: Job? = null
-    private var regionalForecastJob: Job? = null
     private var visible = false
 
     init {
         viewModelScope.launch {
             combine(
-                repository.weather,
                 repository.selectedLocation,
                 repository.savedLocations,
                 repository.notificationSettings,
-            ) { weather, location, savedLocations, notificationSettings ->
-                WeatherStateBundle(weather, location, savedLocations, notificationSettings)
+            ) { location, savedLocations, notificationSettings ->
+                WeatherStateBundle(location, savedLocations, notificationSettings)
             }.collect { bundle ->
-                val current = bundle.weather?.takeIf { it.location.sameForecastPlaceAs(bundle.location) }
-                current?.let { rememberRecentSnapshot(it) }
-                // Swiping back to a place shows its last forecast at once (header says how
-                // old it is) while the refresh for that place runs.
-                val shown = current ?: recentSnapshots.lastOrNull { it.location.sameForecastPlaceAs(bundle.location) }
                 _uiState.update {
                     it.copy(
-                        snapshot = shown,
                         selectedLocation = bundle.location,
                         selectionLoaded = true,
                         savedLocations = bundle.savedLocations,
@@ -239,15 +218,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Last forecast of each recently shown place, newest last; memory only. */
-    private val recentSnapshots = ArrayDeque<WeatherSnapshot>()
-
-    private fun rememberRecentSnapshot(snapshot: WeatherSnapshot) {
-        recentSnapshots.removeAll { it.location.sameForecastPlaceAs(snapshot.location) }
-        recentSnapshots.addLast(snapshot)
-        while (recentSnapshots.size > MAX_RECENT_SNAPSHOTS) recentSnapshots.removeFirst()
-    }
-
     fun needsPermissionPrompt(): Boolean = !locationProvider.hasLocationPermission()
 
     suspend fun shouldPromptOnLaunch(): Boolean =
@@ -255,67 +225,22 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshUsingDeviceLocation() = scheduleRefresh(requestDevice = true)
 
-    fun refreshSelected() {
-        scheduleRefresh()
-        if (visible) {
-            startRadarRefresh()
-            startRegionalForecastRefresh()
-        }
-    }
+    fun refreshSelected() = scheduleRefresh()
 
     fun startForegroundRefresh() {
         if (visible) return
         visible = true
+        _uiState.update { it.copy(foregroundActive = true) }
         scheduleRefresh()
-        startRadarRefresh()
-        startRegionalForecastRefresh()
     }
 
     fun stopForegroundRefresh() {
         visible = false
         foregroundRefreshJob?.cancel()
         foregroundRefreshJob = null
-        radarRefreshJob?.cancel()
-        radarRefreshJob = null
-        regionalForecastJob?.cancel()
-        regionalForecastJob = null
-        _uiState.update { it.copy(verifiedLocation = null, isLocating = false) }
-    }
-
-    private fun startRegionalForecastRefresh() {
-        regionalForecastJob?.cancel()
-        regionalForecastJob = viewModelScope.launch {
-            // Same verified foreground location as radar, but an independent source and timer.
-            uiState.map { it.regionalForecastTarget() }.distinctUntilChanged().collectLatest { location ->
-                if (location == null) return@collectLatest
-                while (true) {
-                    val reading = AppServices.regionalForecastClient.fetch(location)
-                    _uiState.update {
-                        if (it.regionalForecastTarget() == location) it.copy(regionalForecast = reading) else it
-                    }
-                    delay(30 * 60_000L)
-                }
-            }
-        }
-    }
-
-    private fun startRadarRefresh() {
-        radarRefreshJob?.cancel()
-        radarRefreshJob = viewModelScope.launch {
-            uiState.map { it.radarTarget() }.distinctUntilChanged().collectLatest { location ->
-                if (location == null) return@collectLatest
-                pollForegroundRadar(
-                    location = location,
-                    previous = uiState.value.liveRadar,
-                    observe = AppServices.radarClient::latestObservation,
-                    publish = { reading ->
-                        _uiState.update {
-                            if (it.radarTarget() == reading.location) it.copy(liveRadar = reading) else it
-                        }
-                    },
-                )
-            }
-        }
+        widgetRefreshJob?.cancel()
+        widgetRefreshJob = null
+        _uiState.update { it.copy(foregroundActive = false, verifiedLocation = null, isLocating = false) }
     }
 
     private fun scheduleRefresh(
@@ -332,20 +257,20 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             ).collect { target ->
                 when (target) {
                     RefreshTarget.Locating -> _uiState.update {
-                        it.copy(isLocating = true, verifiedLocation = null, errorMessage = null)
+                        it.copy(isLocating = true, locationError = null)
                     }
                     is RefreshTarget.Current -> {
                         val fix = target.fix
                         repository.saveLocation(fix.location)
                         _uiState.update {
-                            it.copy(isLocating = false, verifiedLocation = fix.location, approximate = fix.approximate)
+                            it.copy(isLocating = false, verifiedLocation = fix.location)
                         }
-                        refresh(fix.location)
+                        refreshWidgetsFor(fix.location)
                     }
                     is RefreshTarget.Unavailable -> {
                         // Never overwrite saved coordinates or refresh an old device fix as if it were new.
                         val previous = target.previous
-                        if (previous == null) refresh(PresetLocations.first())
+                        if (previous == null) refreshWidgetsFor(PresetLocations.first())
                         val reason = if (needsPermissionPrompt()) {
                             "位置情報の許可が必要です。"
                         } else {
@@ -356,12 +281,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                             previous.isDeviceLocation() -> reason
                             else -> reason + "${previous.name}のまま表示します。"
                         }
-                        _uiState.update { it.copy(isLocating = false, errorMessage = message) }
+                        _uiState.update { it.copy(isLocating = false, verifiedLocation = null, locationError = message) }
                         if (previous?.isDeviceLocation() == true) repository.locationUnavailable(previous)
                     }
                     is RefreshTarget.Pinned -> {
-                        _uiState.update { it.copy(isLocating = false, verifiedLocation = null) }
-                        refresh(target.location)
+                        _uiState.update { it.copy(isLocating = false, verifiedLocation = null, locationError = null) }
+                        refreshWidgetsFor(target.location)
                     }
                 }
             }
@@ -442,8 +367,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun dismissError() {
-        _uiState.update { it.copy(errorMessage = null) }
+    fun dismissInstallError() {
+        _uiState.update { it.copy(installError = null) }
     }
 
     fun dismissUpdate() {
@@ -489,7 +414,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             runCatching { AppServices.updateInstaller.downloadAndOpenInstaller(info) }
                 .onFailure { error ->
                     _uiState.update {
-                        it.copy(errorMessage = error.message ?: "更新APKを開けませんでした。")
+                        it.copy(installError = error.message ?: "更新APKを開けませんでした。")
                     }
                 }
             _uiState.update { it.copy(isDownloadingUpdate = false) }
@@ -503,36 +428,15 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         getApplication<Application>().startActivity(intent)
     }
 
-    private fun refresh(location: WeatherLocation) {
-        weatherRefreshJob?.cancel()
-        val sequence = ++weatherRefreshSequence
-        weatherRefreshJob = viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            // Even with a pinned city open, a CURRENT widget can acquire a fresh foreground fix.
+    private fun refreshWidgetsFor(location: WeatherLocation) {
+        widgetRefreshJob?.cancel()
+        // This foreground path gives a CURRENT widget a fresh fix even on devices
+        // that do not allow background location. No forecast is needed for the map.
+        if (installedWeatherWidgets(getApplication<Application>()).isEmpty()) return
+        widgetRefreshJob = viewModelScope.launch {
             launch { repository.refreshWidgets(refreshing = location) }
             repository.refresh(location)
-                .onFailure { error ->
-                    if (sequence != weatherRefreshSequence) return@onFailure
-                    _uiState.update {
-                        val message = if (it.snapshot != null) {
-                            "更新できませんでした。最後に成功したこの地点のデータを表示します。"
-                        } else {
-                            "この地点の天気を取得できませんでした。"
-                        }
-                        it.copy(errorMessage = message + error.message.orEmpty())
-                    }
-                }
-            if (sequence != weatherRefreshSequence) return@launch
-            refreshDisaster(location)
-            _uiState.update { it.copy(isRefreshing = false) }
         }
-    }
-
-    private suspend fun refreshDisaster(location: WeatherLocation) {
-        AppServices.disasterClient.fetchSummary(location)
-            .onSuccess { summary ->
-                _uiState.update { it.copy(disasterSummary = summary) }
-            }
     }
 }
 
@@ -547,7 +451,6 @@ internal fun nextAlignedWeatherRefreshDelay(nowMillis: Long): Long {
 }
 
 private const val FOREGROUND_REFRESH_INTERVAL_MILLIS = 10 * 60 * 1000L
-private const val MAX_RECENT_SNAPSHOTS = 12
 private const val FOREGROUND_REFRESH_OFFSET_MILLIS = 5 * 60 * 1000L
 private const val MIN_FOREGROUND_INITIAL_DELAY_MILLIS = 60 * 1000L
 
@@ -557,44 +460,25 @@ private fun locationPermissions(): Array<String> = arrayOf(
 )
 
 data class WeatherUiState(
-    val snapshot: WeatherSnapshot? = null,
     val selectedLocation: WeatherLocation = PresetLocations.first(),
     val savedLocations: List<WeatherLocation> = PresetLocations,
     val searchResults: List<WeatherLocation> = emptyList(),
     val locationSearchMessage: String? = null,
     val updateInfo: AppUpdateInfo? = null,
-    val disasterSummary: DisasterSummary? = null,
     val notificationSettings: NotificationSettings = NotificationSettings(),
-    val isRefreshing: Boolean = false,
     val isLocating: Boolean = false,
     val verifiedLocation: WeatherLocation? = null,
-    val approximate: Boolean = false,
     val isSearchingLocation: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val updateCheckMessage: String? = null,
-    val errorMessage: String? = null,
+    val locationError: String? = null,
+    val installError: String? = null,
     val selectionLoaded: Boolean = false,
-    val liveRadar: LiveRadar? = null,
-    val regionalForecast: JmaRegionalReading? = null,
-) {
-    internal fun regionalForecastTarget(): WeatherLocation? =
-        radarTarget()?.takeUnless { it.isDeviceLocation() && approximate }
-
-    internal fun regionalForecastForSelected(nowMillis: Long): JmaRegionalForecast? =
-        regionalForecast?.takeIf { it.location == regionalForecastTarget() && it.forecast.isFresh(nowMillis) }?.forecast
-
-    /** Never show the previous GPS fix as this location's live reading. */
-    internal fun radarTarget(): WeatherLocation? = selectedLocation.takeIf {
-        selectionLoaded && it.isInJapan() && (!it.isDeviceLocation() || it == verifiedLocation)
-    }
-
-    internal fun readingForSelectedLocation(): LiveRadar? =
-        liveRadar?.takeIf { it.location == radarTarget() }
-}
+    val foregroundActive: Boolean = false,
+)
 
 private data class WeatherStateBundle(
-    val weather: WeatherSnapshot?,
     val location: WeatherLocation,
     val savedLocations: List<WeatherLocation>,
     val notificationSettings: NotificationSettings,
@@ -604,7 +488,7 @@ private data class WeatherStateBundle(
 private fun WeatherApp(
     state: WeatherUiState,
     appVersionName: String,
-    onRefresh: () -> Unit,
+    onRefreshLocation: () -> Unit,
     onUseDeviceLocation: () -> Unit,
     onSelectLocation: (WeatherLocation) -> Unit,
     onSearchLocations: (String) -> Unit,
@@ -616,7 +500,7 @@ private fun WeatherApp(
     onInstallUpdate: () -> Unit,
     onOpenUpdateInBrowser: () -> Unit,
     onDismissUpdate: () -> Unit,
-    onDismissError: () -> Unit,
+    onDismissInstallError: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -627,7 +511,7 @@ private fun WeatherApp(
         HomeScreen(
             state = state,
             appVersionName = appVersionName,
-            onRefresh = onRefresh,
+            onRefreshLocation = onRefreshLocation,
             onUseDeviceLocation = onUseDeviceLocation,
             onSelectLocation = onSelectLocation,
             onSearchLocations = onSearchLocations,
@@ -636,7 +520,7 @@ private fun WeatherApp(
             onUpdateNotificationSettings = onUpdateNotificationSettings,
             onCheckUpdate = onCheckUpdate,
             onDismissUpdateCheckMessage = onDismissUpdateCheckMessage,
-            onDismissError = onDismissError,
+            onDismissInstallError = onDismissInstallError,
         )
     }
 
