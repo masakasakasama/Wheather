@@ -27,6 +27,7 @@ import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
 import com.example.weather.data.model.toWeatherLocation
 import com.example.weather.ui.resolvePlaceName
+import com.example.weather.widget.SquareWidgetClock
 import com.example.weather.widget.WeatherSquareWidget
 import com.example.weather.widget.WeatherWidget
 import kotlinx.coroutines.CancellationException
@@ -275,6 +276,7 @@ class WeatherRepository(
     private suspend fun updateWidgets() {
         WeatherWidget().updateAll(context)
         WeatherSquareWidget().updateAll(context)
+        SquareWidgetClock.schedule(context)
     }
 
     private companion object {

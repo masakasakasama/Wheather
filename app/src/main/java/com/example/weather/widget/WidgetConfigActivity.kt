@@ -76,6 +76,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                 // Host configure may suppress the first onUpdate. Render cache before network.
                                 WeatherWidget().updateAll(applicationContext)
                                 WeatherSquareWidget().updateAll(applicationContext)
+                                SquareWidgetClockWorker.enqueue(applicationContext, redraw = true)
                                 WeatherRefreshWorker.onWidgetUpdate(applicationContext, configurationChanged = true)
                                 setResult(RESULT_OK, result)
                                 finish()
