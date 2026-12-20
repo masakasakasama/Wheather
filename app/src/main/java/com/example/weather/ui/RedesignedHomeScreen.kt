@@ -40,7 +40,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
@@ -78,7 +77,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +115,7 @@ import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherLabel
 import kotlinx.coroutines.delay
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -171,6 +170,7 @@ fun RedesignedHomeScreen(
             delay(15_000L)
         }
     }
+    val forecastTime = snapshot?.let { Instant.ofEpochMilli(nowMillis).atZone(it.forecastZoneId()).toLocalDateTime() }
     val currentObservation = state.readingForSelectedLocation()?.freshObservation(nowMillis)
     val wetHere = currentObservation?.takeIf { it.echo == RadarEcho.AT_POINT }
     val currentCode = if (wetHere != null) 65 else snapshot?.current?.weatherCode
@@ -200,8 +200,9 @@ fun RedesignedHomeScreen(
                 )
             }
 
-            if (location.isInJapan()) item {
-                Box(shift) { LiveRadarSection(state, nowMillis) }
+            if (snapshot != null && forecastTime != null) {
+                item(key = "forecast_days") { Box(shift) { TodayTomorrowSection(snapshot, forecastTime) { selectedDay = it } } }
+                item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime) } }
             }
 
             state.errorMessage?.let { message ->
@@ -215,6 +216,9 @@ fun RedesignedHomeScreen(
             }
 
             if (snapshot == null) {
+                if (location.isInJapan()) item {
+                    Box(shift) { LiveRadarSection(state, nowMillis) }
+                }
                 item {
                     Box(shift.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -251,9 +255,10 @@ fun RedesignedHomeScreen(
                         }
                     }
 
-                item { Box(shift) { HeroSection(snapshot, wetHere, openPreview) } }
-                item { Box(shift) { HourlySection(snapshot, currentCode) } }
-                item { Box(shift) { TodayTomorrowSection(snapshot) { selectedDay = it } } }
+                item(key = "current_reading") { Box(shift) { CompactCurrentSection(snapshot, openPreview) } }
+                if (location.isInJapan()) item {
+                    Box(shift) { LiveRadarSection(state, nowMillis) }
+                }
                 if (location.isInJapan()) item {
                     Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
                 }
@@ -310,7 +315,11 @@ fun RedesignedHomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ForecastIcon(day.weatherCode, Modifier.size(32.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(weatherLabel(day.weatherCode), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        val summary = if (snapshot != null && forecastTime != null) {
+                            runCatching { LocalDate.parse(day.date) }.getOrNull()
+                                ?.let { dayWeatherLabel(day, snapshot, it, forecastTime) }
+                        } else null
+                        Text(summary ?: weatherLabel(day.weatherCode), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     }
                     Text("最高 ${day.maxTemperatureC.tempText()} / 最低 ${day.minTemperatureC.tempText()}")
                     Text("降水確率 ${day.maxPrecipitationProbability?.let { "$it%" } ?: "--"} / 雨量 ${day.precipitationSumMm.mmText()}")
@@ -497,52 +506,24 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun HeroSection(snapshot: WeatherSnapshot, wetHere: RadarObservation?, openPreview: () -> Unit) {
-    val today = snapshot.forecastDays().firstOrNull()
-    val temperature = snapshot.current.temperatureC?.roundToInt()?.toString() ?: "--"
-    val shadow = TextStyle(shadow = Shadow(Color(0xCC000B19), Offset(0f, 3f), 12f))
-    Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun CompactCurrentSection(snapshot: WeatherSnapshot, openPreview: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().glassPanel().padding(start = 13.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // Reserve equal shoulders so the degree sign never shifts the reading.
-            val density = LocalDensity.current
-            val limit = with(density) { (maxWidth / (temperature.length * .61f + .8f)).toSp() }
-            val size = minOf(96f, limit.value).sp
-            val shoulder = with(density) { (size * .4f).toDp() }
-            Row(Modifier.semantics(mergeDescendants = true) {}) {
-                Spacer(Modifier.width(shoulder))
-                Text(temperature, color = Color.White, fontWeight = FontWeight.Thin,
-                    fontSize = size, lineHeight = size * 1.06f, style = shadow, maxLines = 1)
-                Text("°", Modifier.width(shoulder).padding(top = shoulder * .25f), color = Color.White,
-                    fontWeight = FontWeight.Light, fontSize = size * .43f, style = shadow)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("現在 ${snapshot.current.temperatureC.tempText()}", color = RedesignText,
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                snapshot.current.apparentTemperatureC?.let {
+                    Text("体感 ${it.tempText()}", color = RedesignMuted, fontSize = 13.sp)
+                }
             }
+            Text(temperatureSourceText(snapshot), color = RedesignMuted, fontSize = 11.sp)
         }
-        Row(
-            Modifier.clickable(role = Role.Button, onClickLabel = "天気プレビューを開く", onClick = openPreview)
-                .heightIn(min = 48.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(20.dp))
-            Text(wetHere?.title() ?: "モデル推定：${weatherLabel(snapshot.current.weatherCode)}",
-                color = Color.White, fontSize = 20.sp,
-                modifier = Modifier.weight(1f, fill = false), style = shadow, textAlign = TextAlign.Center)
-            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = RedesignText.copy(alpha = .78f))
+        TextButton(onClick = openPreview) {
+            Text("背景プレビュー", color = RedesignBlue, fontSize = 12.sp)
         }
-        val details = listOfNotNull(
-            "体感 ${snapshot.current.apparentTemperatureC.tempText()}",
-            today?.let { "最高 ${it.maxTemperatureC.tempText()}" },
-            today?.let { "最低 ${it.minTemperatureC.tempText()}" },
-        )
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-        ) {
-            details.forEach { Text(it, color = RedesignText, fontSize = 15.sp, style = shadow) }
-        }
-        Text(temperatureSourceText(snapshot), Modifier.padding(top = 6.dp), color = Color(0xFFD8E6F2),
-            fontSize = 11.sp, style = shadow, textAlign = TextAlign.Center)
     }
 }
 
@@ -559,7 +540,7 @@ private fun LiveRadarSection(state: WeatherUiState, nowMillis: Long) {
         ) {
             if (observation != null) {
                 Text(
-                    observation.title(),
+                    observation.displayPrecipitationLabel(),
                     color = if (observation.echo == RadarEcho.NOT_DETECTED) RedesignText else RedesignBlue,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
@@ -571,6 +552,12 @@ private fun LiveRadarSection(state: WeatherUiState, nowMillis: Long) {
             }
         }
     }
+}
+
+private fun RadarObservation.displayPrecipitationLabel(): String = when (echo) {
+    RadarEcho.AT_POINT -> title().replace("雨", "降水")
+    RadarEcho.NEARBY -> "近くに降水の反応"
+    RadarEcho.NOT_DETECTED -> "レーダーに降水の反応なし"
 }
 
 private fun radarStatusWithoutReading(state: WeatherUiState): String = when {
@@ -632,19 +619,19 @@ internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
 }
 
 @Composable
-private fun HourlySection(snapshot: WeatherSnapshot, currentCode: Int?) {
-    val zone = snapshot.forecastZoneId()
-    val hourStart = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0)
+private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime) {
+    val hourStart = forecastTime.withMinute(0).withSecond(0).withNano(0)
+    val currentHourKey = snapshot.hourly.firstOrNull { hour ->
+        runCatching { LocalDateTime.parse(hour.time) == hourStart }.getOrDefault(false)
+    }?.time
     val hours = snapshot.hourly
         .filter { hour -> runCatching { !LocalDateTime.parse(hour.time).isBefore(hourStart) }.getOrDefault(false) }
         .take(24)
-        .mapIndexed { index, hour ->
-            // The first column is "now": show the same observed values as the hero
-            // (AMeDAS temperature, radar-corrected weather), not the top-of-hour forecast.
-            if (index == 0) {
+        .map { hour ->
+            // Keep the observed temperature separate from model condition codes. Radar measures intensity, not phase.
+            if (hour.time == currentHourKey) {
                 hour.copy(
                     temperatureC = snapshot.current.temperatureC ?: hour.temperatureC,
-                    weatherCode = currentCode ?: hour.weatherCode,
                 )
             } else {
                 hour
@@ -660,36 +647,53 @@ private fun HourlySection(snapshot: WeatherSnapshot, currentCode: Int?) {
         val days = snapshot.forecastDays().associateBy { it.date }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
             val density = LocalDensity.current
-            // Size from the actual label font, including Android nonlinear font scaling.
-            val minimum = with(density) { maxOf(48.dp.roundToPx(), (12.sp.toPx() * 4.35f).roundToInt()) }
+            val measurer = rememberTextMeasurer()
+            val minimum = remember(hours, density, showAmount) {
+                // Fit the longest real label at the current font scale instead of reserving a wide fixed column.
+                val width = hours.maxOf { hour ->
+                    val labels = buildList {
+                        add(hourLabel(hour.time) to 12.sp)
+                        add(HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability) to 12.sp)
+                        add(HomePresentation.temperatureLabel(hour.temperatureC) to 13.sp)
+                        if (showAmount) add(hourlyAmountLabel(hour.precipitationMm) to 11.sp)
+                    }
+                    labels.maxOf { (label, font) ->
+                        measurer.measure(label, TextStyle(fontSize = font, fontWeight = FontWeight.SemiBold)).size.width
+                    }
+                }
+                with(density) { maxOf(42.dp.roundToPx(), width + 5.dp.roundToPx()) }
+            }
             val cellPx = hourlyCellPixels(constraints.maxWidth, minimum)
             val cell = with(density) { cellPx.toDp() }
             val viewport = cell * (constraints.maxWidth / cellPx.coerceAtLeast(1))
-            val graphHeight = with(density) { 56.dp + 20.sp.toDp() }
+            val graphHeight = with(density) { 43.dp + 20.sp.toDp() }
             Column(
                 Modifier.width(viewport).align(Alignment.Center).horizontalScroll(rememberScrollState())
                     .drawBehind {
-                        drawRoundRect(Color(0x19C4EAFF), size = Size(cellPx.toFloat(), size.height),
-                            cornerRadius = CornerRadius(14.dp.toPx()))
+                        if (hours.first().time == currentHourKey) {
+                            drawRoundRect(Color(0x19C4EAFF), size = Size(cellPx.toFloat(), size.height),
+                                cornerRadius = CornerRadius(14.dp.toPx()))
+                        }
                     }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
             ) {
                 Row {
-                    hours.forEachIndexed { index, hour ->
-                        val local = if (index == 0) LocalDateTime.now(zone) else LocalDateTime.parse(hour.time)
+                    hours.forEach { hour ->
+                        val isNow = hour.time == currentHourKey
+                        val local = if (isNow) forecastTime else LocalDateTime.parse(hour.time)
                         val day = days[local.toLocalDate().toString()]
                         Column(
                             Modifier.width(cell),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                if (index == 0) "今" else hourLabel(hour.time),
-                                color = if (index == 0) Color.White else RedesignMuted,
+                                if (isNow) "今" else hourLabel(hour.time),
+                                color = if (isNow) Color.White else RedesignMuted,
                                 fontSize = 12.sp,
-                                fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Normal,
                             )
-                            ForecastIcon(hour.weatherCode, Modifier.size(32.dp),
+                            ForecastIcon(hour.weatherCode, Modifier.size(28.dp),
                                 nightAt(local.toLocalTime(), day?.sunrise, day?.sunset))
                         }
                     }
@@ -790,42 +794,83 @@ private fun AdaptiveTiles(content: @Composable (Modifier) -> Unit) {
 }
 
 @Composable
-private fun TodayTomorrowSection(snapshot: WeatherSnapshot, onClick: (DailyWeather) -> Unit) {
-    val days = snapshot.forecastDays().take(2)
-    if (days.isEmpty()) return
-    AdaptiveTiles { tile ->
-        days.forEachIndexed { index, day ->
-            val dayHours = snapshot.hourly.filter { it.time.startsWith(day.date) }
-            Column(
-                tile.glassPanel()
-                    .clickable { onClick(day) }
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (index == 0) "今日" else "明日", color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(
-                            "${HomePresentation.shortDate(day.date)}（${HomePresentation.weekdayLabel(day.date)}）",
-                            color = RedesignMuted,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    ForecastIcon(day.weatherCode, Modifier.size(42.dp))
-                }
-                Text(weatherLabel(day.weatherCode), color = RedesignMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(day.maxTemperatureC.tempText(), color = RedesignWarm, fontWeight = FontWeight.Bold, fontSize = 26.sp)
-                    Text(" / ", color = RedesignMuted, fontSize = 14.sp)
-                    Text(day.minTemperatureC.tempText(), color = RedesignLow, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-                Text(
-                    "降水 ${day.maxPrecipitationProbability?.let { "$it%" } ?: "--"} ・ ${day.effectivePrecipitationSum(dayHours).mmText()}",
-                    color = RedesignBlue,
-                    fontSize = 12.sp,
-                )
+private fun TodayTomorrowSection(snapshot: WeatherSnapshot, now: LocalDateTime, onClick: (DailyWeather) -> Unit) {
+    val today = now.toLocalDate()
+    val dates = listOf(today, today.plusDays(1))
+    val daily = snapshot.daily.associateBy { it.date }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = Arrangement.spacedBy(8.dp)
+        val cards: @Composable (Modifier) -> Unit = { modifier ->
+            dates.forEachIndexed { index, date ->
+                ForecastDayTile(if (index == 0) "今日" else "明日", date, daily[date.toString()], snapshot, now, modifier, onClick)
             }
         }
+        // 320–412dp phones keep two columns at normal and moderately enlarged fonts.
+        // Stack only when the user's type scale makes two readable cards impossible.
+        if (maxWidth < with(LocalDensity.current) { 220.sp.toDp() }) {
+            Column(verticalArrangement = gap) { cards(Modifier.fillMaxWidth()) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) { cards(Modifier.weight(1f)) }
+        }
+    }
+}
+
+private fun dayWeatherLabel(day: DailyWeather, snapshot: WeatherSnapshot, date: LocalDate, now: LocalDateTime): String {
+    val normal = weatherLabel(day.weatherCode)
+    val snow = rainSnowSummary(snapshot.hourly, date, now) ?: return normal
+    return if (snow == "雪の時間あり" && weatherScene(day.weatherCode) in listOf(WeatherScene.SNOW, WeatherScene.SNOW_SHOWER)) normal else snow
+}
+
+@Composable
+private fun ForecastDayTile(
+    title: String,
+    date: LocalDate,
+    day: DailyWeather?,
+    snapshot: WeatherSnapshot,
+    now: LocalDateTime,
+    modifier: Modifier,
+    onClick: (DailyWeather) -> Unit,
+) {
+    val label = day?.let { dayWeatherLabel(it, snapshot, date, now) } ?: "予報なし"
+    val previewCode = when (label) {
+        "雨のち雪", "雪のち雨", "雨・雪", "雪の時間あり" -> 73
+        else -> day?.weatherCode
+    }
+    val dayHours = snapshot.hourly.filter { it.time.startsWith(date.toString()) }
+    val click = if (day != null) Modifier.clickable(role = Role.Button, onClickLabel = "予報の詳細") { onClick(day) } else Modifier
+    Column(
+        modifier.glassPanel().then(click).padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(title, color = RedesignText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("${HomePresentation.shortDate(date.toString())}（${HomePresentation.weekdayLabel(date.toString())}）",
+                color = RedesignMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ForecastIcon(previewCode, Modifier.size(34.dp))
+            Text(label, color = RedesignText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            DayTemperature("最高", day?.maxTemperatureC, RedesignWarm)
+            DayTemperature("最低", day?.minTemperatureC, RedesignLow)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("降水 ${day?.maxPrecipitationProbability?.let { "$it%" } ?: "--"}", color = RedesignBlue, fontSize = 11.sp)
+            day?.effectivePrecipitationSum(dayHours)?.let { Text(it.mmText(), color = RedesignMuted, fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun DayTemperature(label: String, value: Double?, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = RedesignMuted, fontSize = 9.sp)
+        Text(value.tempText(), color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp)
     }
 }
 
