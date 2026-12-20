@@ -2,6 +2,7 @@ package com.example.weather.widget
 
 import com.example.weather.data.model.HourlyWeather
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 internal data class HalfDay(val title: String, val condition: String, val range: String, val rain: String)
@@ -19,12 +20,12 @@ private fun condition(code: Int?) = when (code ?: -1) {
 
 // Hourly timestamps are local wall time at the forecast location.
 internal fun summarizeDay(hours: List<HourlyWeather>, date: LocalDate): List<HalfDay> {
-    val today = hours.filter { it.time.take(10) == date.toString() }
+    val byHalf = hours.mapNotNull { row ->
+        val at = runCatching { LocalDateTime.parse(row.time) }.getOrNull() ?: return@mapNotNull null
+        if (at.toLocalDate() == date) (at.hour / 12) to row else null
+    }.groupBy({ it.first }, { it.second })
     return listOf("午前", "午後").mapIndexed { index, title ->
-        val period = today.filter {
-            val hour = it.time.drop(11).take(2).toIntOrNull() ?: -1
-            hour in (index * 12) until (index * 12 + 12)
-        }
+        val period = byHalf[index].orEmpty()
         val counts = period.mapNotNull { condition(it.weatherCode) }.groupingBy { it }.eachCount()
         val label = listOf("雷雨", "雪", "雨").firstOrNull { it in counts }
             ?: counts.maxByOrNull { it.value }?.key ?: "予報なし"

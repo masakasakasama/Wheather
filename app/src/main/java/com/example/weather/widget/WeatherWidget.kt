@@ -7,6 +7,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.example.weather.data.cache.WidgetMode
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import com.example.weather.data.cache.WidgetWeatherState
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.worker.WeatherRefreshWorker
@@ -17,6 +18,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
+import androidx.glance.currentState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
@@ -56,7 +59,7 @@ import com.example.weather.data.model.forecastZoneId
 import com.example.weather.ui.formatHourMinute
 import com.example.weather.ui.nextRainText
 import com.example.weather.ui.nextHours
-import java.time.LocalDate
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 internal fun installedWeatherWidgets(context: Context): Map<Int, String> = buildMap {
@@ -125,6 +128,7 @@ class WeatherWidgetReceiver : CachedWidgetReceiver() {
 
 class WeatherSquareWidget : LocationWidget() {
     override val sizeMode = SizeMode.Exact
+    override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         AppServices.init(context)
@@ -134,13 +138,26 @@ class WeatherSquareWidget : LocationWidget() {
             // updateAll may reuse a live Glance composition. Follow commits instead of
             // capturing the first snapshot for the whole session.
             val weather by updates.collectAsState(initial = first)
-            WeatherSquareWidgetContent(weather)
+            // A clock rollover changes the render even when the forecast cache has not changed.
+            val clockRevision = currentState(SquareWidgetClock.revision)
+            val now = remember(weather, clockRevision) { Instant.now() }
+            WeatherSquareWidgetContent(weather, now)
         }
     }
 }
 
 class WeatherSquareWidgetReceiver : CachedWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherSquareWidget()
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        SquareWidgetClockWorker.enqueue(context, redraw = false)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        SquareWidgetClockWorker.enqueue(context, redraw = false)
+    }
 }
 
 @androidx.compose.runtime.Composable
@@ -178,7 +195,7 @@ private fun EmptyWidget(weather: WidgetWeatherState, modifier: GlanceModifier) {
 }
 
 @androidx.compose.runtime.Composable
-private fun WeatherSquareWidgetContent(weather: WidgetWeatherState) {
+private fun WeatherSquareWidgetContent(weather: WidgetWeatherState, now: Instant) {
     val snapshot = weather.snapshot
     val place = weather.placeLabel()
     val size = LocalSize.current
@@ -187,12 +204,13 @@ private fun WeatherSquareWidgetContent(weather: WidgetWeatherState) {
         EmptyWidget(weather, modifier.background(Color(0xFF102135)).padding(10.dp))
         return
     }
-    val date = LocalDate.now(snapshot.forecastZoneId())
-    val halves = summarizeDay(snapshot.hourly, date)
-    val updated = java.time.Instant.ofEpochMilli(snapshot.updatedAtMillis)
-        .atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("HH:mm"))
-    val card = dayCard(place, date, halves, updated, size.width.value, size.height.value)
-    val description = "$place $date " + halves.joinToString("、") {
+    val zone = snapshot.forecastZoneId()
+    val day = squareForecastDay(snapshot.hourly, zone, now)
+    val halves = day.halves
+    val updated = Instant.ofEpochMilli(snapshot.updatedAtMillis)
+        .atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+    val card = dayCard(place, day.dateLabel, halves, updated, size.width.value, size.height.value)
+    val description = "$place ${day.dateLabel} " + halves.joinToString("、") {
         "${it.title} ${it.condition} ${it.range} 最大降水確率 ${it.rain}"
     } + " 更新 $updated"
     androidx.glance.appwidget.AndroidRemoteViews(

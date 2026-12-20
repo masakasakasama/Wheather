@@ -3,10 +3,9 @@ package com.example.weather.widget
 import android.graphics.*
 import android.text.TextPaint
 import android.text.TextUtils
-import java.time.LocalDate
 import kotlin.math.*
 
-internal fun dayCard(place: String, date: LocalDate, halves: List<HalfDay>, updated: String,
+internal fun dayCard(place: String, dateLabel: String, halves: List<HalfDay>, updated: String,
                      width: Float, height: Float): Bitmap {
     val w = width.coerceAtLeast(1f)
     val h = height.coerceAtLeast(1f)
@@ -39,8 +38,8 @@ internal fun dayCard(place: String, date: LocalDate, halves: List<HalfDay>, upda
         val text = TextUtils.ellipsize(value, p, limit, TextUtils.TruncateAt.END).toString()
         canvas.drawText(text, x, y - (p.ascent() + p.descent()) / 2, p)
     }
-    label(place, .34f*w, .097f*h, 14f, ivory, .54f*w, true)
-    label("${date.monthValue}/${date.dayOfMonth}", .8f*w, .097f*h, 12f, mist, .29f*w)
+    label(place, .31f*w, .097f*h, 14f, ivory, .50f*w, true)
+    label(dateLabel, .77f*w, .097f*h, 12f, ivory, .34f*w, true)
     line(.09f*w, .184f*h, .91f*w, .184f*h, 0x35ffffff, .8f)
     line(cx, .275f*h, cx, .825f*h, 0x35ffffff, .8f)
     halves.forEachIndexed { i, part ->
@@ -52,7 +51,7 @@ internal fun dayCard(place: String, date: LocalDate, halves: List<HalfDay>, upda
         canvas.drawCircle(x, .46f*h, 40*s, p)
         p.shader = null
         label(part.title, x, .266f*h, 12f, accent, .4f*w, true)
-        if (kind == "予報なし") label("–", x, .46f*h, 18f, mist, .4f*w)
+        if (kind == "予報なし") label(kind, x, .46f*h, 11f, mist, .4f*w)
         label(part.range, x, .674f*h, 19f, ivory, .43f*w, true)
         val chance = part.rain.removeSuffix("%").toIntOrNull() ?: 0
         label("降水 ${part.rain}", x, .806f*h, 11.5f, if (chance >= 30) ice else mist, .43f*w)
