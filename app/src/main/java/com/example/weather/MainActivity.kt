@@ -32,6 +32,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.weather.data.api.JmaRegionalForecast
+import com.example.weather.data.api.JmaRegionalReading
 import com.example.weather.data.model.AppUpdateInfo
 import com.example.weather.data.model.DisasterSummary
 import com.example.weather.data.model.LiveRadar
@@ -53,6 +55,7 @@ import com.example.weather.ui.HomeScreen
 import com.example.weather.ui.NotificationOnboardingDialog
 import com.example.weather.ui.WeatherTheme
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -205,6 +208,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var weatherRefreshSequence = 0
     private var foregroundRefreshJob: Job? = null
     private var radarRefreshJob: Job? = null
+    private var regionalForecastJob: Job? = null
     private var visible = false
 
     init {
@@ -253,7 +257,10 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshSelected() {
         scheduleRefresh()
-        if (visible) startRadarRefresh()
+        if (visible) {
+            startRadarRefresh()
+            startRegionalForecastRefresh()
+        }
     }
 
     fun startForegroundRefresh() {
@@ -261,6 +268,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         visible = true
         scheduleRefresh()
         startRadarRefresh()
+        startRegionalForecastRefresh()
     }
 
     fun stopForegroundRefresh() {
@@ -269,7 +277,26 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         foregroundRefreshJob = null
         radarRefreshJob?.cancel()
         radarRefreshJob = null
+        regionalForecastJob?.cancel()
+        regionalForecastJob = null
         _uiState.update { it.copy(verifiedLocation = null, isLocating = false) }
+    }
+
+    private fun startRegionalForecastRefresh() {
+        regionalForecastJob?.cancel()
+        regionalForecastJob = viewModelScope.launch {
+            // Same verified foreground location as radar, but an independent source and timer.
+            uiState.map { it.regionalForecastTarget() }.distinctUntilChanged().collectLatest { location ->
+                if (location == null) return@collectLatest
+                while (true) {
+                    val reading = AppServices.regionalForecastClient.fetch(location)
+                    _uiState.update {
+                        if (it.regionalForecastTarget() == location) it.copy(regionalForecast = reading) else it
+                    }
+                    delay(30 * 60_000L)
+                }
+            }
+        }
     }
 
     private fun startRadarRefresh() {
@@ -549,7 +576,14 @@ data class WeatherUiState(
     val errorMessage: String? = null,
     val selectionLoaded: Boolean = false,
     val liveRadar: LiveRadar? = null,
+    val regionalForecast: JmaRegionalReading? = null,
 ) {
+    internal fun regionalForecastTarget(): WeatherLocation? =
+        radarTarget()?.takeUnless { it.isDeviceLocation() && approximate }
+
+    internal fun regionalForecastForSelected(nowMillis: Long): JmaRegionalForecast? =
+        regionalForecast?.takeIf { it.location == regionalForecastTarget() && it.forecast.isFresh(nowMillis) }?.forecast
+
     /** Never show the previous GPS fix as this location's live reading. */
     internal fun radarTarget(): WeatherLocation? = selectedLocation.takeIf {
         selectionLoaded && it.isInJapan() && (!it.isDeviceLocation() || it == verifiedLocation)
