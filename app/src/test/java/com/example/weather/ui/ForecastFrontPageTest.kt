@@ -34,6 +34,14 @@ class ForecastFrontPageTest {
         assertEquals("雪の時間あり", rainSnowSummary(entries, today.plusDays(1), now))
     }
 
+    @Test fun `a separate regional snow forecast is highlighted when the point model has only rain`() {
+        assertEquals("雨か雪", regionalSnowNotice("雨か雪", modelReportsSnow = false))
+        assertEquals("広域予報に雪の記載", regionalSnowNotice("雪か雨　昼前　から　くもり　後　晴れ", modelReportsSnow = false))
+        assertNull(regionalSnowNotice("雨か雪", modelReportsSnow = true))
+        assertNull(regionalSnowNotice("雨", modelReportsSnow = false))
+        assertNull(regionalSnowNotice(null, modelReportsSnow = false)) // No matching fresh regional bulletin.
+    }
+
     private fun hour(hour: Int, code: Int?, date: String = "2026-12-20") = HourlyWeather(
         time = "${date}T${hour.toString().padStart(2, '0')}:00",
         temperatureC = -1.0,

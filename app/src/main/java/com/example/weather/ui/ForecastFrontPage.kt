@@ -28,3 +28,10 @@ internal fun rainSnowSummary(hours: List<HourlyWeather>, day: LocalDate, now: Lo
         else -> "雨・雪"
     }
 }
+
+/** A nudge about a separate forecast, not a new prediction or a rewrite of a long bulletin. */
+internal fun regionalSnowNotice(issuedWeather: String?, modelReportsSnow: Boolean): String? {
+    if (modelReportsSnow || issuedWeather == null || '雪' !in issuedWeather) return null
+    val text = issuedWeather.trim()
+    return if (text.length <= 10) text else "広域予報に雪の記載"
+}

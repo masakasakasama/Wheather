@@ -205,7 +205,12 @@ fun RedesignedHomeScreen(
             }
 
             if (snapshot != null && forecastTime != null) {
-                item(key = "forecast_days") { Box(shift) { TodayTomorrowSection(snapshot, forecastTime) { selectedDay = it } } }
+                item(key = "forecast_days") {
+                    Column(shift, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TodayTomorrowSection(snapshot, forecastTime) { selectedDay = it }
+                        if (regional != null) RegionalSnowHeadsUp(snapshot, regional, forecastTime)
+                    }
+                }
                 item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime) } }
             }
             if (regional != null) item(key = "official_regional_forecast") {
@@ -334,6 +339,27 @@ fun RedesignedHomeScreen(
             },
             confirmButton = { TextButton(onClick = { selectedDay = null }) { Text("閉じる") } },
         )
+    }
+}
+
+@Composable
+private fun RegionalSnowHeadsUp(snapshot: WeatherSnapshot, regional: JmaRegionalForecast, now: LocalDateTime) {
+    val today = now.toLocalDate()
+    val notices = listOf("今日" to today, "明日" to today.plusDays(1)).mapNotNull { (label, date) ->
+        val code = snapshot.daily.firstOrNull { it.date == date.toString() }?.weatherCode
+        val modelSnow = weatherScene(code) in listOf(WeatherScene.SNOW, WeatherScene.SNOW_SHOWER) ||
+            rainSnowSummary(snapshot.hourly, date, now) != null
+        regionalSnowNotice(regional.weatherByDate[date], modelSnow)?.let { "$label：$it" }
+    }
+    if (notices.isEmpty()) return
+    FlowRow(
+        Modifier.fillMaxWidth().background(Color(0x282985A8), RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text("気象庁・${regional.areaName}", color = RedesignBlue, fontSize = 11.sp)
+        notices.forEach { Text(it, color = RedesignText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
