@@ -1,55 +1,75 @@
 package com.example.weather.ui
 
+import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
-import com.example.weather.data.model.DailyWeather
-import com.example.weather.data.model.ExpectedPrecipitation
-import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
-import com.example.weather.data.model.RadarPrecipitation
 import com.example.weather.data.model.WeatherLocation
-import com.example.weather.data.model.WeatherSnapshot
-import com.example.weather.data.model.effectiveMaxProbability
-import com.example.weather.data.model.effectivePrecipitationSum
-import com.example.weather.data.model.intensityLabel
-import com.example.weather.data.model.isRaining
-import com.example.weather.data.model.maxPrecipitationProbabilityFromNow
-import com.example.weather.data.model.nextExpectedPrecipitation
-import com.example.weather.data.model.PrecipitationSource
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.roundToInt
+import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.data.model.isInJapan
+import com.example.weather.widget.WidgetConfigActivity
+
+/** The previously saved GPS fix is not presented as the current map position. */
+internal fun WeatherUiState.radarMapLocation(): WeatherLocation? = selectedLocation.takeIf {
+    selectionLoaded && it.isInJapan() && (!it.isDeviceLocation() || it == verifiedLocation)
+}
 
 @Composable
 fun HomeScreen(
     state: WeatherUiState,
     appVersionName: String,
-    onRefresh: () -> Unit,
+    onRefreshLocation: () -> Unit,
     onUseDeviceLocation: () -> Unit,
     onSelectLocation: (WeatherLocation) -> Unit,
     onSearchLocations: (String) -> Unit,
@@ -58,247 +78,236 @@ fun HomeScreen(
     onUpdateNotificationSettings: (NotificationSettings) -> Unit,
     onCheckUpdate: () -> Unit,
     onDismissUpdateCheckMessage: () -> Unit,
-    onDismissError: () -> Unit,
+    onDismissInstallError: () -> Unit,
 ) {
-    RedesignedHomeScreen(
-        state = state,
-        appVersionName = appVersionName,
-        onRefresh = onRefresh,
-        onUseDeviceLocation = onUseDeviceLocation,
-        onSelectLocation = onSelectLocation,
-        onSearchLocations = onSearchLocations,
-        onMoveLocation = onMoveLocation,
-        onDeleteLocation = onDeleteLocation,
-        onUpdateNotificationSettings = onUpdateNotificationSettings,
-        onCheckUpdate = onCheckUpdate,
-        onDismissUpdateCheckMessage = onDismissUpdateCheckMessage,
-        onDismissError = onDismissError,
-    )
-}
+    var showLocations by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val location = state.radarMapLocation()
+    val selected = state.selectedLocation
+    val placeName = if (state.selectionLoaded && (!selected.isDeviceLocation() || selected == state.verifiedLocation)) {
+        rememberDisplayPlaceName(selected)
+    } else if (state.selectionLoaded) "現在地" else ""
 
-@Composable
-fun HourlyForecastTable(
-    hours: List<HourlyWeather>,
-    timezone: String = "Asia/Tokyo",
-    radarPrecipitation: RadarPrecipitation? = null,
-) {
-    if (hours.isEmpty()) {
-        Text("時間別予報を取得できません", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(hours, key = { it.time }) { hour ->
-            val current = isCurrentHour(hour.time, timezone)
-            val observedRain = current && radarPrecipitation?.isRaining() == true
-            Column(
-                Modifier.width(72.dp).padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text("雨雲レーダー", style = MaterialTheme.typography.titleMedium)
+                if (placeName.isNotEmpty()) {
+                    Text(
+                        placeName, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    if (location != null) refreshKey++ else onRefreshLocation()
+                },
+                enabled = location != null || (state.selectionLoaded && selected.isDeviceLocation() && !state.isLocating),
             ) {
-                Text(
-                    if (current) "今" else formatHourOnly(hour.time),
-                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                )
-                ForecastIcon(if (observedRain) 61 else hour.weatherCode, Modifier.size(34.dp))
-                Text(hour.temperatureC.temperatureText(), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (observedRain) "観測" else hour.precipitationProbability.percentText(),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp,
-                )
-                Text(
-                    if (observedRain) "${radarRateText(radarPrecipitation?.intensityLowerBoundMmPerHour)}+mm/h" else hour.precipitationMm.legacyMmText(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
-                )
-                hour.windSpeedKmh?.let {
-                    Text("${(it / 3.6).oneDecimal()}m/s", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+                Icon(Icons.Outlined.Refresh, "レーダーを更新")
+            }
+            IconButton(onClick = { showLocations = true }) { Icon(Icons.Outlined.LocationOn, "地点を変更") }
+            IconButton(onClick = { showSettings = true }) { Icon(Icons.Outlined.Settings, "設定") }
+        }
+
+        if (location != null) {
+            RadarScreen(location, refreshKey, state.foregroundActive, Modifier.weight(1f))
+        } else {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                when {
+                    !state.selectionLoaded || state.isLocating -> CircularProgressIndicator()
+                    else -> Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!selected.isInJapan() && (!selected.isDeviceLocation() ||
+                                selected == state.verifiedLocation)
+                        ) {
+                            Text("気象庁の雨雲レーダーは日本国内のみ対応しています。")
+                            FilledTonalButton(onClick = { showLocations = true }) { Text("地点を変更") }
+                        } else {
+                            Text(state.locationError ?: "現在地を取得できませんでした。")
+                            FilledTonalButton(onClick = onUseDeviceLocation) { Text("現在地を再取得") }
+                            TextButton(onClick = { showLocations = true }) { Text("地点を変更") }
+                        }
+                    }
                 }
             }
         }
     }
-}
 
-@Composable
-fun WeeklyRow(day: DailyWeather, dayHours: List<HourlyWeather>, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = WeatherPalette.ForecastSurface),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(formatDateWithWeekday(day.date), modifier = Modifier.width(86.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            ForecastIcon(day.weatherCode, Modifier.size(34.dp))
-            Column(Modifier.weight(1f)) {
-                Text(weatherLabelCompat(day.weatherCode), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "降水 ${day.effectiveMaxProbability(dayHours).percentText()} / ${day.effectivePrecipitationSum(dayHours).legacyMmText()}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
-                )
-            }
-            Text(day.maxTemperatureC.temperatureText(), color = WeatherPalette.HighTemperature, fontWeight = FontWeight.Bold)
-            Text(day.minTemperatureC.temperatureText(), color = WeatherPalette.LowTemperature, fontWeight = FontWeight.Bold)
-        }
+    if (showLocations) {
+        RadarLocationDialog(
+            state = state,
+            onDismiss = { showLocations = false },
+            onSearchLocations = onSearchLocations,
+            onSelectLocation = {
+                onSelectLocation(it)
+                showLocations = false
+            },
+            onMoveLocation = onMoveLocation,
+            onDeleteLocation = onDeleteLocation,
+            onUseDeviceLocation = {
+                onUseDeviceLocation()
+                showLocations = false
+            },
+        )
+    }
+
+    if (showSettings) {
+        RadarSettingsDialog(
+            settings = state.notificationSettings,
+            appVersionName = appVersionName,
+            isCheckingUpdate = state.isCheckingUpdate,
+            updateCheckMessage = state.updateCheckMessage,
+            onCheckUpdate = onCheckUpdate,
+            onDismiss = {
+                showSettings = false
+                onDismissUpdateCheckMessage()
+            },
+            onSave = {
+                onUpdateNotificationSettings(it)
+                showSettings = false
+                onDismissUpdateCheckMessage()
+            },
+        )
+    }
+
+    // Keep installer failures visible without returning a non-radar card to the home.
+    if (state.installError != null) {
+        AlertDialog(
+            onDismissRequest = onDismissInstallError,
+            text = { Text(state.installError) },
+            confirmButton = { TextButton(onClick = onDismissInstallError) { Text("閉じる") } },
+        )
     }
 }
 
 @Composable
-fun DayDetailDialog(
-    day: DailyWeather,
-    dayHours: List<HourlyWeather>,
-    timezone: String = "Asia/Tokyo",
-    radarPrecipitation: RadarPrecipitation? = null,
+private fun RadarLocationDialog(
+    state: WeatherUiState,
     onDismiss: () -> Unit,
+    onSearchLocations: (String) -> Unit,
+    onSelectLocation: (WeatherLocation) -> Unit,
+    onMoveLocation: (WeatherLocation, Int) -> Unit,
+    onDeleteLocation: (WeatherLocation) -> Unit,
+    onUseDeviceLocation: () -> Unit,
 ) {
+    var query by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${formatDateLong(day.date)}の時間予報") },
+        title = { Text("地点") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "${weatherLabelCompat(day.weatherCode)}  ${day.maxTemperatureC.temperatureText()} / ${day.minTemperatureC.temperatureText()}",
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (dayHours.isEmpty()) Text("この日の時間予報を取得できません")
-                else HourlyForecastTable(dayHours, timezone, radarPrecipitation)
+            LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("都市を検索") },
+                        placeholder = { Text("Heidelberg, Berlin, 東京") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            FilledIconButton(onClick = { onSearchLocations(query) }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Outlined.Search, "検索")
+                            }
+                        },
+                    )
+                }
+                if (state.isSearchingLocation) item { CircularProgressIndicator(Modifier.size(22.dp)) }
+                state.locationSearchMessage?.let { item { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp) } }
+                items(state.searchResults.take(8)) { location ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onSelectLocation(location) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        location.flagEmoji()?.let { flag ->
+                            Text(flag, fontSize = 18.sp)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(location.displayWithRegion(), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                item { HorizontalDivider() }
+                item {
+                    val context = LocalContext.current
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onUseDeviceLocation) { Text("現在地を使う") }
+                        TextButton(onClick = { context.startActivity(Intent(context, WidgetConfigActivity::class.java)) }) {
+                            Text("ウィジェット設定")
+                        }
+                    }
+                }
+                items(state.savedLocations) { location ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable { onSelectLocation(location) }, verticalAlignment = Alignment.CenterVertically) {
+                            location.flagEmoji()?.let { flag ->
+                                Text(flag, fontSize = 16.sp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(location.displayWithRegion(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = { onMoveLocation(location, -1) }) { Text("↑") }
+                        TextButton(onClick = { onMoveLocation(location, 1) }) { Text("↓") }
+                        TextButton(onClick = { onDeleteLocation(location) }) { Text("削除") }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
     )
 }
 
-fun List<HourlyWeather>.nextHours(count: Int, timezone: String = "Asia/Tokyo"): List<HourlyWeather> {
-    val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
-    val now = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0)
-    return filter { hour -> runCatching { !LocalDateTime.parse(hour.time).isBefore(now) }.getOrDefault(false) }.take(count)
+@Composable
+private fun RadarSettingsDialog(
+    settings: NotificationSettings,
+    appVersionName: String,
+    isCheckingUpdate: Boolean,
+    updateCheckMessage: String?,
+    onCheckUpdate: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (NotificationSettings) -> Unit,
+) {
+    var draft by remember(settings) { mutableStateOf(settings) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("設定") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SettingSwitch("雨の接近通知", draft.rainNotificationsEnabled) { draft = draft.copy(rainNotificationsEnabled = it) }
+                SettingSwitch("重要な気象情報", draft.disasterNotificationsEnabled) { draft = draft.copy(disasterNotificationsEnabled = it) }
+                HorizontalDivider()
+                Text("雨の通知条件", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("${draft.rainLookAheadHours}時間以内 / ${draft.rainProbabilityThreshold}%以上 / ${draft.rainAmountThresholdMm.toString().removeSuffix(".0")}mm以上", fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    TextButton(onClick = { draft = draft.copy(rainLookAheadHours = (draft.rainLookAheadHours - 1).coerceAtLeast(1)) }) { Text("時間−") }
+                    TextButton(onClick = { draft = draft.copy(rainLookAheadHours = (draft.rainLookAheadHours + 1).coerceAtMost(12)) }) { Text("時間＋") }
+                    TextButton(onClick = { draft = draft.copy(rainProbabilityThreshold = (draft.rainProbabilityThreshold + 10).coerceAtMost(100)) }) { Text("確率＋") }
+                }
+                HorizontalDivider()
+                Text("v$appVersionName", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                OutlinedButton(onClick = onCheckUpdate, enabled = !isCheckingUpdate) {
+                    Text(if (isCheckingUpdate) "確認中" else "アップデートを確認")
+                }
+                updateCheckMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(draft) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
 }
 
-fun List<HourlyWeather>.forDate(date: String): List<HourlyWeather> = filter { hour ->
-    runCatching { LocalDateTime.parse(hour.time).toLocalDate().toString() == date }.getOrDefault(false)
-}
-
-data class RainSignal(val label: String, val action: String, val detail: String, val color: Color)
-
-fun rainSignal(probability: Int?, precipitationMm: Double?): RainSignal {
-    val probabilityValue = probability ?: 0
-    val rain = precipitationMm ?: 0.0
-    return when {
-        rain >= 100.0 -> RainSignal("災害級の大雨", "外出は控えめ", "道路冠水や交通乱れに注意", Color(0xFFD94B4B))
-        rain >= 50.0 -> RainSignal("大雨警戒", "予定見直し", "強い雨が長く続く可能性", Color(0xFFE88A22))
-        rain >= 10.0 -> RainSignal("しっかり雨", "雨具必須", "傘だけでなく靴も注意", Color(0xFF2F7AF8))
-        rain >= 1.0 -> RainSignal("雨具必要", "傘を持つ", "予想雨量を確認", Color(0xFF2F7AF8))
-        rain >= 0.1 -> RainSignal("雨予報あり", "傘を持つ", "降り出す時刻を確認", Color(0xFF2F7AF8))
-        precipitationMm == null -> RainSignal("雨量データなし", "判断不可", "降水確率 ${probability.percentText()}", Color(0xFF6C7C8E))
-        probabilityValue >= 70 -> RainSignal("予報不一致", "雨量予測なし", "確率は高いが予想雨量0.0mm", Color(0xFF6B55DF))
-        probabilityValue >= 40 -> RainSignal("確率のみ", "判断保留", "予想雨量0.0mm", Color(0xFF6B55DF))
-        else -> RainSignal("雨の心配低め", "身軽でOK", "急な雨だけ注意", Color(0xFF6C7C8E))
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
-
-fun expectedPrecipitationText(snapshot: WeatherSnapshot, expected: ExpectedPrecipitation): String {
-    if (expected.isCurrent) {
-        return expected.radarPrecipitation?.let { radar ->
-            "現在、${radar.intensityLabel()}（レーダー ${radar.intensityLowerBoundMmPerHour.oneDecimal()}mm/h以上）"
-        } ?: "現在、雨が降っています（直近${expected.periodMinutes}分 ${expected.amountMm.legacyMmText()}）"
-    }
-    if (expected.source == PrecipitationSource.NOWCAST) {
-        return "${formatDateMinuteLabel(expected.time)}ごろから雨の見込み（気象庁ナウキャスト ${expected.amountMm.oneDecimal()}mm/h以上）"
-    }
-    val date = expected.time.take(10)
-    val dailyTotal = snapshot.daily.firstOrNull { it.date == date }.effectivePrecipitationSum(snapshot.hourly.forDate(date))
-    val period = if (expected.periodMinutes == 60) "その1時間" else "その${expected.periodMinutes}分"
-    val dailyDetail = dailyTotal?.let { " / ${formatDateShort(date)}一日合計 ${it.legacyMmText()}" }.orEmpty()
-    return "${formatDateMinuteLabel(expected.time)}ごろから雨予報（$period ${expected.amountMm.legacyMmText()}$dailyDetail）"
-}
-
-fun nextRainText(snapshot: WeatherSnapshot): String {
-    snapshot.nextExpectedPrecipitation(maxHours = 48)?.let { return expectedPrecipitationText(snapshot, it) }
-    val maxProbability = snapshot.maxPrecipitationProbabilityFromNow(maxHours = 48)
-    val hasAmountData = snapshot.minutely15.any { it.precipitationMm != null } || snapshot.hourly.nextHours(48, snapshot.timezone).any { it.precipitationMm != null }
-    return when {
-        !hasAmountData -> "48時間の雨量データなし${maxProbability?.let { "（確率最大$it%）" }.orEmpty()}"
-        maxProbability != null -> "48時間の予想雨量は0.0mm（確率最大$maxProbability%）"
-        else -> "48時間の雨予報はありません"
-    }
-}
-
-fun formatHourMinute(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis)
-    .atZone(ZoneId.of("Asia/Tokyo"))
-    .format(DateTimeFormatter.ofPattern("HH:mm"))
-
-fun temperatureDifferenceText(current: Double?, previous: Double?): String? {
-    if (current == null || previous == null) return null
-    val difference = current.roundToInt() - previous.roundToInt()
-    return "[${if (difference > 0) "+" else ""}$difference]"
-}
-
-fun temperatureRangeText(low: Double?, high: Double?): String? {
-    if (low == null || high == null || !low.isFinite() || !high.isFinite() || low >= high) return null
-    val lowText = low.roundText()
-    val highText = high.roundText()
-    return if (lowText == highText) null else "$lowText〜$highText°"
-}
-
-fun radarRateText(value: Double?): String = when {
-    value == null -> "--"
-    value < 1.0 -> value.oneDecimal()
-    else -> value.roundText()
-}
-
-fun formatHourOnly(time: String): String = runCatching { "${LocalDateTime.parse(time).hour}時" }.getOrDefault("--")
-
-fun formatDateWithWeekday(date: String): String = runCatching {
-    java.time.LocalDate.parse(date).format(DateTimeFormatter.ofPattern("MM/dd(E)", Locale.JAPANESE))
-}.getOrDefault(date)
-
-fun formatDateLong(date: String): String = runCatching {
-    java.time.LocalDate.parse(date).format(DateTimeFormatter.ofPattern("yyyy年M月d日"))
-}.getOrDefault(date)
-
-fun formatDateShort(date: String): String = runCatching {
-    java.time.LocalDate.parse(date).format(DateTimeFormatter.ofPattern("M/d"))
-}.getOrDefault(date)
-
-fun formatDateMinuteLabel(time: String): String {
-    val parsed = runCatching { LocalDateTime.parse(time) }.getOrNull() ?: return "--"
-    val displayHour = when {
-        parsed.hour == 0 -> 12
-        parsed.hour > 12 -> parsed.hour - 12
-        else -> parsed.hour
-    }
-    return "${parsed.format(DateTimeFormatter.ofPattern("M/d"))} ${if (parsed.hour < 12) "AM" else "PM"} $displayHour:${parsed.minute.toString().padStart(2, '0')}"
-}
-
-private fun isCurrentHour(time: String, timezone: String): Boolean {
-    val parsed = runCatching { LocalDateTime.parse(time) }.getOrNull() ?: return false
-    val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
-    val now = LocalDateTime.now(zone)
-    return parsed.toLocalDate() == now.toLocalDate() && parsed.hour == now.hour
-}
-
-private fun weatherLabelCompat(code: Int?): String = when (code) {
-    0 -> "快晴"
-    1, 2 -> "晴れ時々くもり"
-    3 -> "くもり"
-    45, 48 -> "霧"
-    51, 53, 55, 56, 57 -> "霧雨"
-    61, 63, 65, 66, 67 -> "雨"
-    71, 73, 75, 77 -> "雪"
-    80, 81, 82 -> "にわか雨"
-    85, 86 -> "にわか雪"
-    95, 96, 99 -> "雷雨"
-    else -> "不明"
-}
-
-fun Double.roundText(): String = "%.0f".format(this)
-fun Double.oneDecimal(): String = "%.1f".format(this)
-fun Int?.percentText(): String = this?.let { "$it%" } ?: "--%"
-private fun Double?.legacyMmText(): String = this?.let { "${it.oneDecimal()}mm" } ?: "--mm"
-fun Double?.temperatureText(): String = this?.let { "${it.roundText()}°" } ?: "--°"

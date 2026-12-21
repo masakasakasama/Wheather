@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.weather"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
-        versionName = providers.environmentVariable("VERSION_NAME").orNull ?: "1.0"
+        versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 89
+        versionName = providers.environmentVariable("VERSION_NAME").orNull ?: "1.0.89"
     }
 
     signingConfigs {

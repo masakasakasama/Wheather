@@ -6,7 +6,6 @@ import com.example.weather.data.api.AppUpdateClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
-import com.example.weather.data.api.JmaRegionalForecastClient
 import com.example.weather.data.api.OpenMeteoClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
@@ -28,8 +27,6 @@ object AppServices {
     lateinit var radarClient: JmaRadarClient
         private set
     lateinit var disasterClient: JmaDisasterClient
-        private set
-    internal lateinit var regionalForecastClient: JmaRegionalForecastClient
         private set
     lateinit var updateClient: AppUpdateClient
         private set
@@ -64,7 +61,6 @@ object AppServices {
             platformPlaceSearch = PlatformPlaceSearch(appContext),
         )
         disasterClient = JmaDisasterClient(httpClient, json)
-        regionalForecastClient = JmaRegionalForecastClient(httpClient, json)
         updateClient = AppUpdateClient(httpClient, json)
         updateInstaller = AppUpdateInstaller(appContext, httpClient)
         notificationCenter = WeatherNotificationCenter(appContext)
