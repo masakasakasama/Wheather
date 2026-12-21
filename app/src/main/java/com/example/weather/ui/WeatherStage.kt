@@ -17,8 +17,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +29,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
-internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE, content: @Composable (() -> Unit) -> Unit) {
-    var preview by remember { mutableStateOf<WeatherScene?>(null) }
-    val scene = preview ?: live
+internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE, content: @Composable () -> Unit) {
     var reveal by remember { mutableFloatStateOf(0f) }
     var closing by remember { mutableStateOf(false) }
     var motion by remember { mutableStateOf<Job?>(null) }
@@ -60,7 +56,7 @@ internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE
             })
         },
     )
-    BackHandler(enabled = preview == null && reveal > 0f) { settle(false) }
+    BackHandler(enabled = reveal > 0f) { settle(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
@@ -76,59 +72,43 @@ internal fun WeatherStage(live: WeatherScene, landmark: Landmark = Landmark.NONE
             AndroidView(
                 factory = { WeatherTexture(it) },
                 modifier = Modifier.matchParentSize(),
-                update = { it.scene = scene; it.landmark = landmark },
+                update = { it.scene = live; it.landmark = landmark },
                 onRelease = { it.dispose() },
             )
         }
-        if (preview == null) {
-            // A single scrim keeps the skyline visible between the header and the forecast.
-            val scrim = if (landmark == Landmark.NONE) {
-                Brush.verticalGradient(
-                    0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
-                )
-            } else {
-                Brush.verticalGradient(
-                    0f to Color(0x90061425), .14f to Color(0x68061425),
-                    .21f to Color(0x22061425), .30f to Color(0x30051324),
-                    .39f to Color(0x52051324), .51f to Color(0x14030B18), 1f to Color(0x20030B18),
-                )
-            }
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - reveal }.background(scrim))
-            Box(Modifier.matchParentSize().graphicsLayer {
-                translationY = -size.height * reveal
-                alpha = 1f - reveal
-            }.then(if (reveal >= .99f) Modifier.clearAndSetSemantics {} else Modifier)) {
-                CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
-                    content { preview = live }
-                }
-            }
-            val full = reveal >= .99f
-            if (full || closing) {
-                Box(Modifier.matchParentSize().then(gesture).clickable(onClickLabel = "予報に戻る") { settle(false) })
-            }
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                .width(144.dp).height(48.dp).then(gesture)
-                .semantics { contentDescription = if (full) "予報に戻る" else "上に引いて背景を全画面表示" }
-                .clickable { settle(!full) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.width(64.dp).height(6.dp)
-                    .background(Color(0x8008192D), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                    Box(Modifier.width(54.dp).height(4.dp)
-                        .background(Color(0xDBE4F4FF), RoundedCornerShape(3.dp)))
-                }
-            }
+        // A single scrim keeps the skyline visible between the header and the forecast.
+        val scrim = if (landmark == Landmark.NONE) {
+            Brush.verticalGradient(
+                0f to Color(0xB0061425), .42f to Color(0x80051324), 1f to Color(0x40030B18),
+            )
         } else {
-            BackHandler { preview = null }
-            Column(
-                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)
-                    .background(Color(0xCC091629), RoundedCornerShape(24.dp)).padding(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("${scene.label}  ·  ${scene.ordinal + 1} / ${WeatherScene.entries.size}", color = Color.White)
-                Row {
-                    TextButton({ preview = scene.step(-1) }) { Text("前へ", color = Color.White) }
-                    TextButton({ preview = scene.step(1) }) { Text("次へ", color = Color.White) }
-                    TextButton({ preview = null }) { Text("閉じる", color = Color.White) }
-                }
+            Brush.verticalGradient(
+                0f to Color(0x90061425), .14f to Color(0x68061425),
+                .21f to Color(0x22061425), .30f to Color(0x30051324),
+                .39f to Color(0x52051324), .51f to Color(0x14030B18), 1f to Color(0x20030B18),
+            )
+        }
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - reveal }.background(scrim))
+        Box(Modifier.matchParentSize().graphicsLayer {
+            translationY = -size.height * reveal
+            alpha = 1f - reveal
+        }.then(if (reveal >= .99f) Modifier.clearAndSetSemantics {} else Modifier)) {
+            CompositionLocalProvider(SkyClock provides rememberSkyClock()) {
+                content()
+            }
+        }
+        val full = reveal >= .99f
+        if (full || closing) {
+            Box(Modifier.matchParentSize().then(gesture).clickable(onClickLabel = "予報に戻る") { settle(false) })
+        }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+            .width(144.dp).height(48.dp).then(gesture)
+            .semantics { contentDescription = if (full) "予報に戻る" else "上に引いて背景を全画面表示" }
+            .clickable { settle(!full) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.width(64.dp).height(6.dp)
+                .background(Color(0x8008192D), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(54.dp).height(4.dp)
+                    .background(Color(0xDBE4F4FF), RoundedCornerShape(3.dp)))
             }
         }
     }

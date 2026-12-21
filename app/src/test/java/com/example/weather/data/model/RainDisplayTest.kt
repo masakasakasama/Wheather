@@ -61,6 +61,28 @@ class RainDisplayTest {
     }
 
     @Test
+    fun missingRadarOnADryDayHidesTheMap() {
+        val display = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 0, 0.0)))
+            .rainDisplay(nowMillis, now, observation = null)
+
+        assertFalse(display.showRadar)
+    }
+
+    @Test
+    fun liveReadingShowsTheMapBeforeTheForecastCatchesUp() {
+        val dry = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 0, 0.0)))
+        fun shown(echo: RadarEcho, intensity: Double?, ageMillis: Long = 60_000) = dry.rainDisplay(
+            nowMillis, now, RadarObservation(nowMillis - ageMillis, echo, intensity),
+        ).showRadar
+
+        assertTrue(shown(RadarEcho.AT_POINT, 1.0))
+        assertFalse(shown(RadarEcho.AT_POINT, 0.1))
+        assertFalse(shown(RadarEcho.NEARBY, null))
+        assertFalse(shown(RadarEcho.NOT_DETECTED, null))
+        assertFalse(shown(RadarEcho.AT_POINT, 5.0, ageMillis = 60 * 60_000))
+    }
+
+    @Test
     fun overseasNeverShowsJmaRadar() {
         val display = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 80, 1.0)))
             .copy(location = WeatherLocation("シドニー", -33.87, 151.21, "AU"))
