@@ -84,8 +84,6 @@ import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +103,6 @@ import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.appliesTo
 import com.example.weather.data.model.RadarEcho
-import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.forecastZoneId
@@ -114,6 +111,7 @@ import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.sameSavedPlaceAs
+import com.example.weather.data.model.rainDisplay
 import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherLabel
 import kotlinx.coroutines.delay
@@ -182,7 +180,7 @@ fun RedesignedHomeScreen(
     val listState = rememberLazyListState()
     val swipeOffset = rememberLocationSwipeOffset()
     val shift = Modifier.locationSwipeShift(swipeOffset)
-    WeatherStage(live, landmarkFor(state.selectedLocation)) { openPreview ->
+    WeatherStage(live, landmarkFor(state.selectedLocation)) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -228,9 +226,6 @@ fun RedesignedHomeScreen(
             }
 
             if (snapshot == null) {
-                if (location.isInJapan()) item {
-                    Box(shift) { LiveRadarSection(state, nowMillis) }
-                }
                 item {
                     Box(shift.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -267,11 +262,8 @@ fun RedesignedHomeScreen(
                         }
                     }
 
-                item(key = "current_reading") { Box(shift) { CompactCurrentSection(snapshot, openPreview) } }
-                if (location.isInJapan()) item {
-                    Box(shift) { LiveRadarSection(state, nowMillis) }
-                }
-                if (location.isInJapan()) item {
+                // The map only earns its space when it is raining or rain is due within 3 hours.
+                if (snapshot.rainDisplay(nowMillis, observation = currentObservation).showRadar) item(key = "rain_radar") {
                     Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
                 }
                 item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }
@@ -535,63 +527,8 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 }
 
 // ---------------------------------------------------------------------------
-// 1. Current conditions + rain
+// 1. Rain radar
 // ---------------------------------------------------------------------------
-
-@Composable
-private fun CompactCurrentSection(snapshot: WeatherSnapshot, openPreview: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().glassPanel().padding(start = 13.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("現在 ${snapshot.current.temperatureC.tempText()}", color = RedesignText,
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                snapshot.current.apparentTemperatureC?.let {
-                    Text("体感 ${it.tempText()}", color = RedesignMuted, fontSize = 13.sp)
-                }
-            }
-            Text(temperatureSourceText(snapshot), color = RedesignMuted, fontSize = 11.sp)
-        }
-        TextButton(onClick = openPreview) {
-            Text("背景プレビュー", color = RedesignBlue, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun LiveRadarSection(state: WeatherUiState, nowMillis: Long) {
-    val reading = state.readingForSelectedLocation()
-    val observation = reading?.freshObservation(nowMillis)
-    val status = reading?.statusText(nowMillis) ?: radarStatusWithoutReading(state)
-    SectionCard {
-        SectionTitle("雨雲レーダー実況")
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (observation != null) {
-                Text(
-                    observation.displayPrecipitationLabel(),
-                    color = if (observation.echo == RadarEcho.NOT_DETECTED) RedesignText else RedesignBlue,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                )
-            }
-            Text(status, color = RedesignMuted, fontSize = 13.sp)
-            if (observation?.echo == RadarEcho.NOT_DETECTED) {
-                Text("霧雨など、レーダーで捉えられない雨もあります。", color = RedesignMuted, fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-private fun RadarObservation.displayPrecipitationLabel(): String = when (echo) {
-    RadarEcho.AT_POINT -> title().replace("雨", "降水")
-    RadarEcho.NEARBY -> "近くに降水の反応"
-    RadarEcho.NOT_DETECTED -> "レーダーに降水の反応なし"
-}
 
 private fun radarStatusWithoutReading(state: WeatherUiState): String = when {
     !state.selectionLoaded -> "地点を確認中"

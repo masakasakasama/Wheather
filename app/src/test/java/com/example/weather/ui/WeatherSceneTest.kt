@@ -29,12 +29,10 @@ class WeatherSceneTest {
     }
 
     @Test
-    fun shaderModeOrderAndPreviewWrap() {
+    fun shaderModeOrder() {
         val scenes = listOf(0, 1, 3, 45, 51, 61, 80, 71, 85, 95, null).map(::weatherScene)
         assertEquals(WeatherScene.entries.toList(), scenes)
         assertEquals(listOf(4, 5, 6, 9), scenes.filter { it.hasRain }.map { it.ordinal })
-        assertEquals(scenes.last(), scenes.first().step(-1))
-        assertEquals(scenes.first(), scenes.last().step(1))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.weather.data.model
 
+import java.time.Instant
 import java.time.LocalDateTime
 
 /** Which rain UI is worth showing. With no rain now or ahead, all of it is noise. */
@@ -17,14 +18,21 @@ data class RainDisplay(
 
 const val RadarLookAheadHours = 3L
 
+/** Below this a single radar pixel is often an echo nobody feels on the ground. */
+private const val ObservedRainMmPerHour = 1.0
+
 fun WeatherSnapshot.rainDisplay(
     nowMillis: Long = System.currentTimeMillis(),
-    now: LocalDateTime = LocalDateTime.now(forecastZoneId()),
+    now: LocalDateTime = Instant.ofEpochMilli(nowMillis).atZone(forecastZoneId()).toLocalDateTime(),
+    /** Latest 5-minute reading; newer than the radar value stored with the forecast. */
+    observation: RadarObservation? = null,
 ): RainDisplay {
+    val observedRain = observation?.takeIf { it.isFresh(nowMillis) && it.echo == RadarEcho.AT_POINT }
+        ?.pointIntensity?.let { it >= ObservedRainMmPerHour } == true
     val radarRaining = freshRadarPrecipitation(nowMillis)?.isRaining() == true
     val nowcastRain = freshRadarNowcast(nowMillis)?.outlook(nowMillis)?.firstRain != null
     val next = nextExpectedPrecipitation(maxHours = 24, now = now, nowMillis = nowMillis)
-    val rainingNow = radarRaining || next?.isCurrent == true
+    val rainingNow = radarRaining || observedRain || next?.isCurrent == true
     val rainSoon = next != null && runCatching {
         !LocalDateTime.parse(next.time).isAfter(now.plusHours(RadarLookAheadHours))
     }.getOrDefault(false)
