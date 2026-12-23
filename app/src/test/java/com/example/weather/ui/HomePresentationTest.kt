@@ -1,5 +1,6 @@
 package com.example.weather.ui
 
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -57,6 +58,21 @@ class HomePresentationTest {
         assertEquals(2, HomePresentation.weekendKind("2026-12-13"))
         assertEquals(0, HomePresentation.weekendKind("2026-12-14"))
         assertEquals("", HomePresentation.weekdayLabel("broken"))
+    }
+
+    @Test
+    fun germanyTimeFollowsWinterAndSummerTime() {
+        fun label(instant: String) = HomePresentation.germanyTimeLabel(Instant.parse(instant).toEpochMilli())
+        assertEquals("ドイツ 14:05・12/23（水）", label("2026-12-23T13:05:00Z"))
+        assertEquals("ドイツ 9:00・7/1（水）", label("2026-07-01T07:00:00Z"))
+        // Japan is already on 12/24 (07:30) while Germany is still on 12/23.
+        assertEquals("ドイツ 23:30・12/23（水）", label("2026-12-23T22:30:00Z"))
+    }
+
+    @Test
+    fun clockTicksOnMinuteBoundaries() {
+        assertEquals(60_000L, HomePresentation.millisToNextMinute(120_000L))
+        assertEquals(1L, HomePresentation.millisToNextMinute(59_999L))
     }
 
     @Test

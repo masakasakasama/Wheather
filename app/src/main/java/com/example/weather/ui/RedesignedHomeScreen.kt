@@ -80,10 +80,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -355,6 +360,31 @@ private fun RegionalSnowHeadsUp(snapshot: WeatherSnapshot, regional: JmaRegional
     }
 }
 
+/** One-line German local time; ticks on minute boundaries only while the screen is visible. */
+@Composable
+private fun GermanyClock() {
+    val owner = LocalLifecycleOwner.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(HomePresentation.millisToNextMinute(System.currentTimeMillis()))
+            }
+        }
+    }
+    val label = HomePresentation.germanyTimeLabel(now)
+    val description = "ドイツの現地時間 " + label.removePrefix("ドイツ ").replace("・", "、")
+    Text(
+        "${HomePresentation.flagEmoji("DE")} $label",
+        Modifier.padding(bottom = 4.dp).semantics { contentDescription = description },
+        color = RedesignMuted,
+        fontSize = 12.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 @Composable
 private fun RedesignHeader(
     state: WeatherUiState,
@@ -379,6 +409,7 @@ private fun RedesignHeader(
         }
     }
     Column {
+        GermanyClock()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val stacked = maxWidth < 192.dp + with(LocalDensity.current) { 100.sp.toDp() }
             Column {

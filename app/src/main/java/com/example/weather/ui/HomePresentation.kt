@@ -1,7 +1,9 @@
 package com.example.weather.ui
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
@@ -56,6 +58,17 @@ internal object HomePresentation {
             DayOfWeek.SUNDAY -> "日"
         }
     }.getOrDefault("")
+
+    /** Germany's local time as "ドイツ 14:05・12/23（水）"; summer time follows Europe/Berlin. */
+    fun germanyTimeLabel(nowMillis: Long): String {
+        val time = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.of("Europe/Berlin"))
+        val minute = time.minute.toString().padStart(2, '0')
+        val weekday = weekdayLabel(time.toLocalDate().toString())
+        return "ドイツ ${time.hour}:$minute・${time.monthValue}/${time.dayOfMonth}（$weekday）"
+    }
+
+    /** Delay until the next minute boundary, always 1..60000. */
+    fun millisToNextMinute(nowMillis: Long): Long = 60_000L - Math.floorMod(nowMillis, 60_000L)
 
     /** 0 = weekday, 1 = Saturday, 2 = Sunday. */
     fun weekendKind(date: String): Int = runCatching {
