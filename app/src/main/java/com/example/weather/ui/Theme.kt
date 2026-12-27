@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /** Dark-first palette aligned with the refreshed mobile weather experience. */
-object WeatherPalette {
+internal object WeatherPalette {
     val Background = Color(0xFF0B0F14)
     val Surface = Color(0xFF111821)
     val SurfaceVariant = Color(0xFF1B2633)
@@ -25,7 +25,7 @@ object WeatherPalette {
     val Danger = Color(0xFFFF6B6B)
 }
 
-val WeatherShapes = Shapes(
+private val WeatherShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
@@ -34,7 +34,7 @@ val WeatherShapes = Shapes(
 )
 
 @Composable
-fun WeatherTheme(content: @Composable () -> Unit) {
+internal fun WeatherTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             background = WeatherPalette.Background,

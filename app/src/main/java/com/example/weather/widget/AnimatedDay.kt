@@ -35,7 +35,7 @@ internal fun animatedDay(context: Context, card: Bitmap, periods: List<HalfDay>,
             val sheet = BitmapFactory.decodeResource(context.resources, resource)
             val size = sheet.width / 4
             List(count) { i ->
-                val frame = Bitmap.createBitmap(sheet, i%4*size, i/4*size, size, size)
+                val frame = Bitmap.createBitmap(sheet, i % 4 * size, i / 4 * size, size, size)
                 Bitmap.createScaledBitmap(frame, 96, 96, true)
             }
         }

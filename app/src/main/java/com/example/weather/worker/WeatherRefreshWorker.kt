@@ -29,10 +29,8 @@ class WeatherRefreshWorker(
         val result = AppServices.repository.refresh()
         val snapshot = result.getOrNull()
         AppServices.repository.refreshWidgets(snapshot?.location?.takeUnless { it.isDeviceLocation() })
-        val disasterSummary = snapshot?.let {
-            AppServices.disasterClient.fetchSummary(it.location).getOrNull()
-        }
         if (snapshot != null) {
+            val disasterSummary = AppServices.disasterClient.fetchSummary(snapshot.location).getOrNull()
             val settings = AppServices.cache.readNotificationSettingsOnce()
             AppServices.notificationCenter.notifyWeatherEvents(snapshot, disasterSummary, settings)
         }
