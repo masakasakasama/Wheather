@@ -14,7 +14,6 @@ import androidx.core.content.ContextCompat
 import com.example.weather.MainActivity
 import com.example.weather.R
 import com.example.weather.data.model.DisasterSummary
-import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PrecipitationPolicy
 import com.example.weather.data.model.PrecipitationState
@@ -25,12 +24,12 @@ import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
+import com.example.weather.data.model.fromHourOf
 import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.radarProviderName
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.outlook
-import com.example.weather.data.model.startOfHour
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -108,7 +107,10 @@ class WeatherNotificationCenter(
             return
         }
 
-        val rainHour = snapshot.hourly.nextNotificationHours(settings.rainLookAheadHours, snapshot).firstOrNull { hour ->
+        val upcoming = snapshot.hourly
+            .fromHourOf(LocalDateTime.now(snapshot.forecastZoneId()))
+            .take(settings.rainLookAheadHours)
+        val rainHour = upcoming.firstOrNull { hour ->
             val assessment = PrecipitationPolicy.assess(
                 probabilityPercent = hour.precipitationProbability,
                 amountMm = hour.precipitationMm,
@@ -210,16 +212,6 @@ class WeatherNotificationCenter(
     private fun canNotify(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun List<HourlyWeather>.nextNotificationHours(
-        count: Int,
-        snapshot: WeatherSnapshot,
-    ): List<HourlyWeather> {
-        val now = LocalDateTime.now(snapshot.forecastZoneId()).startOfHour()
-        return filter { hour ->
-            parseForecastTime(hour.time)?.let { !it.isBefore(now) } == true
-        }.take(count)
     }
 
     private fun formatDateHourLabel(time: String): String {

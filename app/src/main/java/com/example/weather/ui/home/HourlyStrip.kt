@@ -4,6 +4,7 @@ import com.example.weather.data.model.CurrentCondition
 import com.example.weather.data.model.RainNow
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastDays
+import com.example.weather.data.model.fromHourOf
 import com.example.weather.data.model.hasRain
 import com.example.weather.data.model.isSnowCode
 import com.example.weather.data.model.parseForecastTime
@@ -33,7 +34,7 @@ internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, conditio
         parseForecastTime(hour.time) == hourStart
     }?.time
     val hours = snapshot.hourly
-        .filter { hour -> parseForecastTime(hour.time)?.let { !it.isBefore(hourStart) } == true }
+        .fromHourOf(now)
         .take(24)
         .map { hour ->
             // Keep the observed temperature separate from model condition codes. Radar measures intensity, not phase.

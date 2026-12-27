@@ -6,23 +6,17 @@ import com.example.weather.data.model.PrecipitationSource
 import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.effectivePrecipitationSum
+import com.example.weather.data.model.fromHourOf
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.maxPrecipitationProbabilityFromNow
 import com.example.weather.data.model.nextExpectedPrecipitation
 import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.radarProviderName
-import com.example.weather.data.model.startOfHour
 import com.example.weather.data.model.zoneOrTokyo
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-
-fun List<HourlyWeather>.nextHours(count: Int, timezone: String = "Asia/Tokyo"): List<HourlyWeather> {
-    val zone = zoneOrTokyo(timezone)
-    val now = LocalDateTime.now(zone).startOfHour()
-    return filter { hour -> parseForecastTime(hour.time)?.let { !it.isBefore(now) } == true }.take(count)
-}
 
 fun List<HourlyWeather>.forDate(date: String): List<HourlyWeather> = filter { hour ->
     parseForecastTime(hour.time)?.toLocalDate()?.toString() == date
@@ -47,7 +41,7 @@ fun expectedPrecipitationText(snapshot: WeatherSnapshot, expected: ExpectedPreci
 fun nextRainText(snapshot: WeatherSnapshot): String {
     snapshot.nextExpectedPrecipitation(maxHours = 48)?.let { return expectedPrecipitationText(snapshot, it) }
     val maxProbability = snapshot.maxPrecipitationProbabilityFromNow(maxHours = 48)
-    val hasAmountData = snapshot.minutely15.any { it.precipitationMm != null } || snapshot.hourly.nextHours(48, snapshot.timezone).any { it.precipitationMm != null }
+    val hasAmountData = snapshot.minutely15.any { it.precipitationMm != null } || snapshot.hourly.fromHourOf(LocalDateTime.now(zoneOrTokyo(snapshot.timezone))).take(48).any { it.precipitationMm != null }
     return when {
         !hasAmountData -> "48時間の雨量データなし${maxProbability?.let { "（確率最大$it%）" }.orEmpty()}"
         maxProbability != null -> "48時間の予想雨量は0.0mm（確率最大$maxProbability%）"

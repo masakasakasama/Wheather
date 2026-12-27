@@ -1,5 +1,9 @@
 package com.example.weather.widget
 
+import java.time.LocalDateTime
+import com.example.weather.data.model.HourlyWeather
+import com.example.weather.data.model.zoneOrTokyo
+import com.example.weather.data.model.fromHourOf
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -52,7 +56,6 @@ import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.today
 import com.example.weather.data.model.weatherLabel
 import com.example.weather.ui.formatHourMinute
-import com.example.weather.ui.nextHours
 import com.example.weather.ui.nextRainText
 import com.example.weather.ui.place.displayCity
 import com.example.weather.ui.sky.ForecastArt
@@ -244,7 +247,7 @@ private fun SmallWidget(snapshot: WeatherSnapshot, place: String, modifier: Glan
 
 @androidx.compose.runtime.Composable
 private fun MediumWidget(snapshot: WeatherSnapshot, place: String, modifier: GlanceModifier) {
-    val hours = snapshot.hourly.nextHours(6, snapshot.timezone)
+    val hours = snapshot.upcomingHours(6)
     Column(modifier) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -268,7 +271,7 @@ private fun MediumWidget(snapshot: WeatherSnapshot, place: String, modifier: Gla
 
 @androidx.compose.runtime.Composable
 private fun LargeWidget(snapshot: WeatherSnapshot, place: String, modifier: GlanceModifier) {
-    val hours = snapshot.hourly.nextHours(48, snapshot.timezone)
+    val hours = snapshot.upcomingHours(48)
     val todayMax = hours.take(24).mapNotNull { it.precipitationProbability }.maxOrNull()
     val tomorrowMax = hours.drop(24).take(24).mapNotNull { it.precipitationProbability }.maxOrNull()
     Column(modifier) {
@@ -329,3 +332,6 @@ private fun WidgetIcon(code: Int?, size: Int) {
         modifier = GlanceModifier.width(size.dp).height(size.dp),
     )
 }
+
+private fun WeatherSnapshot.upcomingHours(count: Int): List<HourlyWeather> =
+    hourly.fromHourOf(LocalDateTime.now(zoneOrTokyo(timezone))).take(count)
