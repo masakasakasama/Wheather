@@ -47,43 +47,21 @@ import kotlinx.coroutines.launch
 class WidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val fromHost = intent.action == AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-        setResult(RESULT_CANCELED, result)
-        val installed = installedWeatherWidgets(this)
-        if (fromHost && id !in installed) {
+        val request = readRequest() ?: run {
             finish()
             return
         }
-        val targets = installed.filterKeys { !fromHost || it == id }
-        val store = AppServices.cache.widgets
         lifecycleScope.launch {
-            val settings = store.settings()
+            val settings = AppServices.cache.widgets.settings()
             setContent {
                 var saving by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }
                 WeatherTheme {
-                    WidgetEditor(settings, targets, saving, error, ::finish) { changes, baseKey ->
+                    WidgetEditor(settings, request.targets, saving, error, ::finish) { changes, baseKey ->
                         saving = true
-                        lifecycleScope.launch save@{
+                        lifecycleScope.launch {
                             try {
-                                val active = installedWeatherWidgets(this@WidgetConfigActivity)
-                                if ((fromHost && id !in active) || !store.configure(changes.filterKeys { it in active }, baseKey)) {
-                                    error = "地点かウィジェットが変更されました。設定を開き直してください。"
-                                    return@save
-                                }
-                                // Host configure may suppress the first onUpdate. Render cache before network.
-                                WeatherWidget().updateAll(applicationContext)
-                                WeatherSquareWidget().updateAll(applicationContext)
-                                SquareWidgetClockWorker.enqueue(applicationContext, redraw = true)
-                                WeatherRefreshWorker.onWidgetUpdate(applicationContext, configurationChanged = true)
-                                setResult(RESULT_OK, result)
-                                finish()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                error = "設定を反映できませんでした。もう一度お試しください。"
+                                save(request, changes, baseKey)?.let { error = it }
                             } finally {
                                 saving = false
                             }
@@ -93,7 +71,49 @@ class WidgetConfigActivity : ComponentActivity() {
             }
         }
     }
+
+    /** Null when the host asks to configure a widget that is not installed. Cancelling is the default result. */
+    private fun readRequest(): ConfigRequest? {
+        val fromHost = intent.action == AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        setResult(RESULT_CANCELED, result)
+        val installed = installedWeatherWidgets(this)
+        if (fromHost && id !in installed) return null
+        return ConfigRequest(fromHost, id, result, installed.filterKeys { !fromHost || it == id })
+    }
+
+    /** Stores the choice, redraws and closes; returns the text to show when that was not possible. */
+    private suspend fun save(request: ConfigRequest, changes: Map<Int, WidgetMode>, baseKey: String?): String? = try {
+        val active = installedWeatherWidgets(this)
+        val stored = !(request.fromHost && request.id !in active) &&
+            AppServices.cache.widgets.configure(changes.filterKeys { it in active }, baseKey)
+        if (stored) {
+            // Host configure may suppress the first onUpdate. Render cache before network.
+            WeatherWidget().updateAll(applicationContext)
+            WeatherSquareWidget().updateAll(applicationContext)
+            SquareWidgetClockWorker.enqueue(applicationContext, redraw = true)
+            WeatherRefreshWorker.onWidgetUpdate(applicationContext, configurationChanged = true)
+            setResult(RESULT_OK, request.result)
+            finish()
+            null
+        } else {
+            "地点かウィジェットが変更されました。設定を開き直してください。"
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        "設定を反映できませんでした。もう一度お試しください。"
+    }
 }
+
+private class ConfigRequest(
+    val fromHost: Boolean,
+    val id: Int,
+    /** Returned to the host, both when cancelled and when saved. */
+    val result: Intent,
+    val targets: Map<Int, String>,
+)
 
 @Composable
 private fun WidgetEditor(
@@ -139,7 +159,8 @@ private fun WidgetEditor(
                 )
                 targets.forEach { (id, type) ->
                     Card(Modifier.fillMaxWidth()) {
-                        Text("$type  ·  #$id", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleMedium)
+                        val title = MaterialTheme.typography.titleMedium
+                        Text("$type  ·  #$id", Modifier.padding(16.dp, 12.dp), style = title)
                         Option("現在地", id !in selected) { selected = selected - id }
                         Option("拠点", id in selected) { selected = (selected + id).distinct() }
                     }

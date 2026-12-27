@@ -26,7 +26,7 @@ import java.time.Instant
 
 internal object SquareWidgetClock {
     val revision = longPreferencesKey("square_rollover_revision")
-    const val rolloverAction = "com.example.weather.widget.ROLLOVER"
+    const val ROLLOVER_ACTION = "com.example.weather.widget.ROLLOVER"
     private val mutex = Mutex()
     private var scheduled: Instant? = null
 
@@ -35,7 +35,7 @@ internal object SquareWidgetClock {
     )
 
     private fun alarmIntent(context: Context, flag: Int) = PendingIntent.getBroadcast(
-        context, 0, Intent(context, SquareWidgetClockReceiver::class.java).setAction(rolloverAction),
+        context, 0, Intent(context, SquareWidgetClockReceiver::class.java).setAction(ROLLOVER_ACTION),
         PendingIntent.FLAG_IMMUTABLE or flag,
     )
 
@@ -72,8 +72,9 @@ internal object SquareWidgetClock {
 class SquareWidgetClockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            SquareWidgetClock.rolloverAction, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> SquareWidgetClockWorker.enqueue(context, redraw = true)
+            SquareWidgetClock.ROLLOVER_ACTION, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            -> SquareWidgetClockWorker.enqueue(context, redraw = true)
         }
     }
 }

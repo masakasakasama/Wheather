@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.widget
 
 import com.example.weather.data.model.CurrentWeather
 import com.example.weather.data.model.DailyWeather
