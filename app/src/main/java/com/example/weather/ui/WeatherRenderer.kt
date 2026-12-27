@@ -1,6 +1,63 @@
 package com.example.weather.ui
 
-import android.opengl.GLES20.*
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import android.opengl.GLES20.GL_BLEND
+import android.opengl.GLES20.GL_CLAMP_TO_EDGE
+import android.opengl.GLES20.GL_COMPILE_STATUS
+import android.opengl.GLES20.GL_FLOAT
+import android.opengl.GLES20.GL_FRAGMENT_SHADER
+import android.opengl.GLES20.GL_LINEAR
+import android.opengl.GLES20.GL_LINK_STATUS
+import android.opengl.GLES20.GL_NO_ERROR
+import android.opengl.GLES20.GL_ONE
+import android.opengl.GLES20.GL_ONE_MINUS_SRC_ALPHA
+import android.opengl.GLES20.GL_RGBA
+import android.opengl.GLES20.GL_SRC_ALPHA
+import android.opengl.GLES20.GL_TEXTURE0
+import android.opengl.GLES20.GL_TEXTURE_2D
+import android.opengl.GLES20.GL_TEXTURE_MAG_FILTER
+import android.opengl.GLES20.GL_TEXTURE_MIN_FILTER
+import android.opengl.GLES20.GL_TEXTURE_WRAP_S
+import android.opengl.GLES20.GL_TEXTURE_WRAP_T
+import android.opengl.GLES20.GL_TRIANGLES
+import android.opengl.GLES20.GL_UNSIGNED_BYTE
+import android.opengl.GLES20.GL_VERTEX_SHADER
+import android.opengl.GLES20.GL_ZERO
+import android.opengl.GLES20.glActiveTexture
+import android.opengl.GLES20.glAttachShader
+import android.opengl.GLES20.glBindAttribLocation
+import android.opengl.GLES20.glBindTexture
+import android.opengl.GLES20.glBlendFuncSeparate
+import android.opengl.GLES20.glCompileShader
+import android.opengl.GLES20.glCreateProgram
+import android.opengl.GLES20.glCreateShader
+import android.opengl.GLES20.glDeleteShader
+import android.opengl.GLES20.glDisable
+import android.opengl.GLES20.glDisableVertexAttribArray
+import android.opengl.GLES20.glDrawArrays
+import android.opengl.GLES20.glEnable
+import android.opengl.GLES20.glEnableVertexAttribArray
+import android.opengl.GLES20.glGenTextures
+import android.opengl.GLES20.glGetError
+import android.opengl.GLES20.glGetProgramInfoLog
+import android.opengl.GLES20.glGetProgramiv
+import android.opengl.GLES20.glGetShaderInfoLog
+import android.opengl.GLES20.glGetShaderiv
+import android.opengl.GLES20.glGetUniformLocation
+import android.opengl.GLES20.glLinkProgram
+import android.opengl.GLES20.glShaderSource
+import android.opengl.GLES20.glTexImage2D
+import android.opengl.GLES20.glTexParameteri
+import android.opengl.GLES20.glUniform1f
+import android.opengl.GLES20.glUniform2f
+import android.opengl.GLES20.glUseProgram
+import android.opengl.GLES20.glVertexAttribPointer
+import android.opengl.GLES20.glViewport
+import android.opengl.GLUtils
+import com.example.weather.R
+import com.example.weather.data.model.WeatherScene
+import com.example.weather.data.model.hasRain
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -44,17 +101,17 @@ internal class WeatherRenderer(fragment: String, width: Int, height: Int) {
     }
 
     // The EGL thread owns the atlas. The current-location path never decodes it.
-    fun setLandmark(next: Landmark, resources: android.content.res.Resources) {
+    fun setLandmark(next: Landmark, resources: Resources) {
         if (next == currentPlace) return
         val atlas = when (next) {
             Landmark.NONE -> 0
-            Landmark.SYDNEY, Landmark.MUNICH -> com.example.weather.R.drawable.sydney_munich
-            else -> com.example.weather.R.drawable.landmark_pair
+            Landmark.SYDNEY, Landmark.MUNICH -> R.drawable.sydney_munich
+            else -> R.drawable.landmark_pair
         }
         if (atlas != 0 && atlas != uploadedAtlas) {
-            val image = android.graphics.BitmapFactory.decodeResource(resources, atlas) ?: return
+            val image = BitmapFactory.decodeResource(resources, atlas) ?: return
             try {
-                android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, image, 0)
+                GLUtils.texImage2D(GL_TEXTURE_2D, 0, image, 0)
                 uploadedAtlas = atlas
             } finally { image.recycle() }
         }

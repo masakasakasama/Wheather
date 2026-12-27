@@ -17,15 +17,7 @@ data class CurrentCondition(
 
 private const val NowcastHourEndToleranceMillis = 10 * 60 * 1000L
 
-internal fun isSnowCode(code: Int?): Boolean = when (code) {
-    71, 73, 75, 77, 85, 86 -> true
-    else -> false
-}
-
-internal fun isSnowOrThunderCode(code: Int?): Boolean = isSnowCode(code) || code == 95 || code == 96 || code == 99
-
-private fun isLiquidCode(code: Int?): Boolean =
-    code != null && (code in 51..57 || code in 61..67 || code in 80..82)
+internal fun isSnowOrThunderCode(code: Int?): Boolean = isSnowCode(code) || isThunderCode(code)
 
 fun WeatherSnapshot.currentCondition(
     nowMillis: Long = System.currentTimeMillis(),
@@ -46,7 +38,7 @@ fun WeatherSnapshot.currentCondition(
         // Without an observation, a rain code needs a measurable model amount to back it.
         else -> CurrentCondition(
             weatherCode = if (
-                isLiquidCode(current.weatherCode) && !PrecipitationPolicy.isMeasurable(current.precipitationMm)
+                isRainCode(current.weatherCode) && !PrecipitationPolicy.isMeasurable(current.precipitationMm)
             ) dryCurrentFallbackCode() else current.weatherCode,
             rain = RainNow.UNKNOWN,
             rateMmPerHour = null,

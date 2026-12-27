@@ -332,20 +332,6 @@ fun DailyWeather?.effectivePrecipitationSum(dayHours: List<HourlyWeather>): Doub
     return listOfNotNull(this?.precipitationSumMm, hourlySum).maxOrNull()
 }
 
-fun weatherLabel(code: Int?): String = when (code) {
-    0 -> "快晴"
-    1, 2 -> "晴れ時々くもり"
-    3 -> "くもり"
-    45, 48 -> "霧"
-    51, 53, 55, 56, 57 -> "霧雨"
-    61, 63, 65, 66, 67 -> "雨"
-    71, 73, 75, 77 -> "雪"
-    80, 81, 82 -> "にわか雨"
-    85, 86 -> "にわか雪"
-    95, 96, 99 -> "雷雨"
-    else -> "不明"
-}
-
 fun GeocodingResult.toWeatherLocation(): WeatherLocation {
     val area = listOfNotNull(admin1, country).distinct().joinToString(" / ")
     val label = if (area.isBlank()) name else "$name ($area)"

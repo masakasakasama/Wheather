@@ -1,12 +1,27 @@
 package com.example.weather.ui
 
 import android.animation.ValueAnimator
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -14,8 +29,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.weather.R
+import com.example.weather.data.model.WeatherScene
+import com.example.weather.data.model.hasRain
+import kotlin.random.Random
 import kotlinx.coroutines.delay
-import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // One clock per forecast screen. Only the canvas draw pass observes this state.
 internal val SkyClock = compositionLocalOf<State<Float>> { mutableStateOf(0f) }
@@ -27,7 +51,7 @@ internal fun rememberSkyClock(): State<Float> {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (ValueAnimator.areAnimatorsEnabled()) {
                 while (true) {
-                    value = (android.os.SystemClock.uptimeMillis() % 12000L) / 1000f
+                    value = (SystemClock.uptimeMillis() % 12000L) / 1000f
                     delay(67L)
                 }
             }
@@ -39,8 +63,8 @@ internal fun rememberSkyClock(): State<Float> {
 internal fun AnimatedSkySymbol(scene: WeatherScene, night: Boolean, modifier: Modifier) {
     val volume = ImageBitmap.imageResource(R.drawable.cumulus_volume)
     val time = SkyClock.current
-    val phase = remember { kotlin.random.Random.nextFloat() * 3f }
-    val moon = androidx.compose.ui.platform.LocalContext.current.let { context ->
+    val phase = remember { Random.nextFloat() * 3f }
+    val moon = LocalContext.current.let { context ->
         remember(context) { ForecastArt.get(context, 7).asImageBitmap() }
     }
     Canvas(modifier) {

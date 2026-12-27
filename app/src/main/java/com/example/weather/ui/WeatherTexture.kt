@@ -2,13 +2,41 @@ package com.example.weather.ui
 
 import android.content.Context
 import android.graphics.SurfaceTexture
-import android.opengl.EGL14.*
+import android.opengl.EGL14.EGL_ALPHA_SIZE
+import android.opengl.EGL14.EGL_BLUE_SIZE
+import android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION
+import android.opengl.EGL14.EGL_DEFAULT_DISPLAY
+import android.opengl.EGL14.EGL_GREEN_SIZE
+import android.opengl.EGL14.EGL_HEIGHT
+import android.opengl.EGL14.EGL_NONE
+import android.opengl.EGL14.EGL_NO_CONTEXT
+import android.opengl.EGL14.EGL_NO_DISPLAY
+import android.opengl.EGL14.EGL_NO_SURFACE
+import android.opengl.EGL14.EGL_OPENGL_ES2_BIT
+import android.opengl.EGL14.EGL_RED_SIZE
+import android.opengl.EGL14.EGL_RENDERABLE_TYPE
+import android.opengl.EGL14.EGL_SURFACE_TYPE
+import android.opengl.EGL14.EGL_WIDTH
+import android.opengl.EGL14.EGL_WINDOW_BIT
+import android.opengl.EGL14.eglChooseConfig
+import android.opengl.EGL14.eglCreateContext
+import android.opengl.EGL14.eglCreateWindowSurface
+import android.opengl.EGL14.eglDestroyContext
+import android.opengl.EGL14.eglDestroySurface
+import android.opengl.EGL14.eglGetDisplay
+import android.opengl.EGL14.eglInitialize
+import android.opengl.EGL14.eglMakeCurrent
+import android.opengl.EGL14.eglQuerySurface
+import android.opengl.EGL14.eglReleaseThread
+import android.opengl.EGL14.eglSwapBuffers
+import android.opengl.EGL14.eglTerminate
 import android.opengl.EGLConfig
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.TextureView
+import com.example.weather.data.model.WeatherScene
 import kotlin.math.roundToInt
 
 internal fun bufferSize(width: Int, height: Int): Pair<Int, Int> {

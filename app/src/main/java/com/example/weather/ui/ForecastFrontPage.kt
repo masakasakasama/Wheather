@@ -1,6 +1,8 @@
 package com.example.weather.ui
 
 import com.example.weather.data.model.HourlyWeather
+import com.example.weather.data.model.isRainCode
+import com.example.weather.data.model.isSnowCode
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -9,9 +11,9 @@ internal fun rainSnowSummary(hours: List<HourlyWeather>, day: LocalDate, now: Lo
     val types = hours.mapNotNull { hour ->
         val time = runCatching { LocalDateTime.parse(hour.time) }.getOrNull() ?: return@mapNotNull null
         if (time.toLocalDate() != day || time.isBefore(now)) return@mapNotNull null
-        val isSnow = when (hour.weatherCode) {
-            51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> false
-            71, 73, 75, 77, 85, 86 -> true
+        val isSnow = when {
+            isRainCode(hour.weatherCode) -> false
+            isSnowCode(hour.weatherCode) -> true
             else -> return@mapNotNull null
         }
         time to isSnow

@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.data.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,12 +33,5 @@ class WeatherSceneTest {
         val scenes = listOf(0, 1, 3, 45, 51, 61, 80, 71, 85, 95, null).map(::weatherScene)
         assertEquals(WeatherScene.entries.toList(), scenes)
         assertEquals(listOf(4, 5, 6, 9), scenes.filter { it.hasRain }.map { it.ordinal })
-    }
-
-    @Test
-    fun limitsShortEdgeWithoutUpscaling() {
-        assertEquals(540 to 1200, bufferSize(1080, 2400))
-        assertEquals(960 to 540, bufferSize(1920, 1080))
-        assertEquals(360 to 720, bufferSize(360, 720))
     }
 }

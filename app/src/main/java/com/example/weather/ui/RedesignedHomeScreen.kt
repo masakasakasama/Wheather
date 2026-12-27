@@ -83,6 +83,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.weather.data.model.WeatherScene
+import com.example.weather.data.model.hasRain
+import com.example.weather.data.model.weatherScene
 import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler

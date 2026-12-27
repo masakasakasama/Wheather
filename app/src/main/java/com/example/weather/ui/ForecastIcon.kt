@@ -1,5 +1,9 @@
 package com.example.weather.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
@@ -17,7 +21,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.weather.R
+import com.example.weather.data.model.WeatherScene
 import com.example.weather.data.model.weatherLabel
+import com.example.weather.data.model.weatherScene
 import java.time.LocalTime
 
 // Forecast timestamps, sunrise and sunset are all local to the forecast location.
@@ -47,16 +54,16 @@ internal fun artIndex(code: Int?, night: Boolean = false): Int? = when (weatherS
 }
 
 internal object ForecastArt {
-    private val icons = android.util.LruCache<Int, android.graphics.Bitmap>(16)
-    private var sheet: android.graphics.Bitmap? = null
+    private val icons = LruCache<Int, Bitmap>(16)
+    private var sheet: Bitmap? = null
 
-    @Synchronized fun get(context: android.content.Context, index: Int): android.graphics.Bitmap {
+    @Synchronized fun get(context: Context, index: Int): Bitmap {
         icons.get(index)?.let { return it }
-        val image = sheet ?: android.graphics.BitmapFactory.decodeResource(
-            context.resources, com.example.weather.R.drawable.forecast_art
+        val image = sheet ?: BitmapFactory.decodeResource(
+            context.resources, R.drawable.forecast_art
         ).also { sheet = it }
         val side = image.width / 4
-        return android.graphics.Bitmap.createBitmap(image, index % 4 * side, index / 4 * side, side, side)
+        return Bitmap.createBitmap(image, index % 4 * side, index / 4 * side, side, side)
             .also { icons.put(index, it) }
     }
 }

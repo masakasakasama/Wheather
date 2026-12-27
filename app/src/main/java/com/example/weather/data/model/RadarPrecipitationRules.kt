@@ -105,15 +105,6 @@ fun WeatherSnapshot.freshRadarPrecipitation(
     }
 }
 
-internal fun Int?.isWetConditionCode(): Boolean = when (this) {
-    51, 53, 55, 56, 57,
-    61, 63, 65, 66, 67,
-    71, 73, 75, 77, 80, 81, 82, 85, 86,
-    95, 96, 99,
-    -> true
-    else -> false
-}
-
 internal fun WeatherSnapshot.dryCurrentFallbackCode(): Int? {
     val currentHourPrefix = current.time?.take(13)
     val sameHourCode = currentHourPrefix
