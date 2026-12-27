@@ -221,13 +221,7 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
         locationSearchJob?.cancel()
         val sequence = ++locationSearchSequence
         if (normalized.length < 2) {
-            _uiState.update {
-                it.copy(
-                    searchResults = emptyList(),
-                    isSearchingLocation = false,
-                    locationSearchMessage = "都市名を2文字以上入力してください",
-                )
-            }
+            finishSearch(emptyList(), "都市名を2文字以上入力してください")
             return
         }
         locationSearchJob = viewModelScope.launch {
@@ -242,25 +236,18 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
                 .onSuccess { result ->
                     if (sequence != locationSearchSequence) return@onSuccess
                     val results = result.locations
-                    _uiState.update {
-                        it.copy(
-                            searchResults = results,
-                            isSearchingLocation = false,
-                            locationSearchMessage =
-                                locationSearchResultMessage(normalized, results.size, result.isSuggestion),
-                        )
-                    }
+                    finishSearch(results, locationSearchResultMessage(normalized, results.size, result.isSuggestion))
                 }
                 .onFailure {
                     if (sequence != locationSearchSequence) return@onFailure
-                    _uiState.update {
-                        it.copy(
-                            searchResults = emptyList(),
-                            isSearchingLocation = false,
-                            locationSearchMessage = "検索できませんでした。通信状態を確認して再試行してください",
-                        )
-                    }
+                    finishSearch(emptyList(), "検索できませんでした。通信状態を確認して再試行してください")
                 }
+        }
+    }
+
+    private fun finishSearch(results: List<WeatherLocation>, message: String) {
+        _uiState.update {
+            it.copy(searchResults = results, isSearchingLocation = false, locationSearchMessage = message)
         }
     }
 

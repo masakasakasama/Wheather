@@ -121,7 +121,8 @@ private fun MetricIcon(symbol: MetricSymbol, modifier: Modifier) {
                     }
                 }
                 MetricSymbol.PRESSURE -> {
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFF547BA2), Color(0xFF14253D)), Offset(12f,10f), 18f), 13f, Offset(16f,16f))
+                    val face = listOf(Color(0xFF547BA2), Color(0xFF14253D))
+                    drawCircle(Brush.radialGradient(face, Offset(12f,10f), 18f), 13f, Offset(16f,16f))
                     drawCircle(ice, 13f, Offset(16f, 16f), style = outline)
                     dash(16f, 19f, 22f, 11f, Color(0xFFFFBB85))
                     drawCircle(ice, 2f, Offset(16f, 19f))

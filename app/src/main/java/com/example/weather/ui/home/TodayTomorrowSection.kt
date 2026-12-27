@@ -100,7 +100,8 @@ private fun ForecastDayTile(
             DayTemperature("最低", day?.minTemperatureC, HomeColors.Low)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("降水 ${day?.maxPrecipitationProbability?.let { "$it%" } ?: "--"}", color = HomeColors.Accent, fontSize = 11.sp)
+            val probability = day?.maxPrecipitationProbability?.let { "$it%" } ?: "--"
+            Text("降水 $probability", color = HomeColors.Accent, fontSize = 11.sp)
             day?.effectivePrecipitationSum(dayHours)?.let { Text(it.mmText(), color = HomeColors.Muted, fontSize = 11.sp) }
         }
     }

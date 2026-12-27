@@ -119,7 +119,8 @@ private fun RadarTileGrid(radar: RadarUiState.Ready, modifier: Modifier) {
                 Image(it.asImageBitmap(), null, modifier = tileModifier, contentScale = ContentScale.FillBounds)
             }
             tile.radar?.let {
-                Image(it.asImageBitmap(), null, modifier = tileModifier.alpha(0.78f), contentScale = ContentScale.FillBounds)
+                val overlayModifier = tileModifier.alpha(0.78f)
+                Image(it.asImageBitmap(), null, modifier = overlayModifier, contentScale = ContentScale.FillBounds)
             }
         }
         val warning = when {

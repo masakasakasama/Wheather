@@ -54,27 +54,7 @@ internal fun WeatherApp() {
     }
 
     val actions = remember(viewModel, permissionLauncher) {
-        val useDevice: () -> Unit = {
-            if (viewModel.needsPermissionPrompt()) {
-                permissionLauncher.launch(locationPermissions())
-            } else {
-                viewModel.refreshUsingDeviceLocation()
-            }
-        }
-        HomeActions(
-            onRefresh = viewModel::refreshSelected,
-            onUseDeviceLocation = useDevice,
-            onSelectLocation = { location ->
-                if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
-            },
-            onSearchLocations = viewModel::searchLocations,
-            onMoveLocation = viewModel::moveLocation,
-            onDeleteLocation = viewModel::deleteLocation,
-            onUpdateNotificationSettings = viewModel::updateNotificationSettings,
-            onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
-            onDismissUpdateCheckMessage = viewModel::dismissUpdateCheckMessage,
-            onDismissError = viewModel::dismissError,
-        )
+        homeActions(viewModel, askForLocation = { permissionLauncher.launch(locationPermissions()) })
     }
 
     LaunchedEffect(Unit) {
@@ -106,6 +86,26 @@ internal fun WeatherApp() {
     }
 
     NotificationOnboardingHost(ready = readyForOnboarding)
+}
+
+private fun homeActions(viewModel: WeatherViewModel, askForLocation: () -> Unit): HomeActions {
+    val useDevice: () -> Unit = {
+        if (viewModel.needsPermissionPrompt()) askForLocation() else viewModel.refreshUsingDeviceLocation()
+    }
+    return HomeActions(
+        onRefresh = viewModel::refreshSelected,
+        onUseDeviceLocation = useDevice,
+        onSelectLocation = { location ->
+            if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
+        },
+        onSearchLocations = viewModel::searchLocations,
+        onMoveLocation = viewModel::moveLocation,
+        onDeleteLocation = viewModel::deleteLocation,
+        onUpdateNotificationSettings = viewModel::updateNotificationSettings,
+        onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
+        onDismissUpdateCheckMessage = viewModel::dismissUpdateCheckMessage,
+        onDismissError = viewModel::dismissError,
+    )
 }
 
 /** Refreshes only while the screen is at least started. */
