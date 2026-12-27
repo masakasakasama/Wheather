@@ -35,9 +35,10 @@ data class PrecipitationInvariantViolation(
  *
  * Weather providers intentionally expose condition/type, probability and amount as
  * separate signals with different valid-time semantics. For example, Open-Meteo's
- * weather_code is instantaneous while hourly precipitation is an accumulation for
- * the preceding hour. A rain/drizzle code with 0.0 mm therefore must not be rewritten
- * to cloudy just because the accumulation rounds to zero.
+ * weather_code is instantaneous for cloud and fog, but like precipitation it describes
+ * the preceding period when it is wet (OpenMeteoClient converts the series to
+ * period-start). A rain/drizzle code with 0.0 mm must not be rewritten to cloudy here
+ * just because the accumulation rounds to zero.
  */
 object PrecipitationPolicy {
     fun normalizeAmount(value: Double?): Double? = when {

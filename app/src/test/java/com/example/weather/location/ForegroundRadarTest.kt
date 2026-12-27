@@ -64,4 +64,12 @@ class ForegroundRadarTest {
         assertNull(state.copy(selectedLocation = device, liveRadar = LiveRadar(device)).radarTarget())
         assertEquals(device, state.copy(selectedLocation = device, verifiedLocation = device).radarTarget())
     }
+
+    @Test fun germanPlacesPollRadarButHaveNoJapaneseRegionalForecast() {
+        val heidelberg = WeatherLocation("Heidelberg", 49.40, 8.69, "DE")
+        val state = WeatherUiState(selectedLocation = heidelberg, selectionLoaded = true)
+
+        assertEquals(heidelberg, state.radarTarget())
+        assertNull(state.regionalForecastTarget())
+    }
 }

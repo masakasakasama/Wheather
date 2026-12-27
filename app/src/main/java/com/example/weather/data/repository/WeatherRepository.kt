@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.glance.appwidget.updateAll
 import com.example.weather.data.api.AirQualityClient
+import com.example.weather.data.api.DwdRadarClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.OpenMeteoClient
@@ -22,6 +23,7 @@ import com.example.weather.data.model.canonicalizedSavedLocations
 import com.example.weather.data.model.decisionDiagnostics
 import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.identityKey
+import com.example.weather.data.model.isCoveredByDwdRadar
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
@@ -48,6 +50,7 @@ class WeatherRepository(
     private val temperatureConsensusEngine: TemperatureConsensusEngine = TemperatureConsensusEngine(),
     private val photonClient: PhotonGeocodingClient? = null,
     private val platformPlaceSearch: PlatformPlaceSearch? = null,
+    private val dwdRadarClient: DwdRadarClient? = null,
 ) {
     private val savedLocationsMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -99,6 +102,13 @@ class WeatherRepository(
                 null
             }
         }
+        val dwdRadar = async {
+            if (!useJmaServices && location.isCoveredByDwdRadar()) {
+                runCatching { dwdRadarClient?.latest(location) }.getOrNull()
+            } else {
+                null
+            }
+        }
         val accuracy = async { cache.readTemperatureAccuracyOnce() }
         val consensus = temperatureConsensusEngine.apply(
             base = forecast.await(),
@@ -109,8 +119,8 @@ class WeatherRepository(
         consensus.copy(
             snapshot = consensus.snapshot.copy(
                 airQuality = airQuality.await(),
-                radarPrecipitation = radar.await(),
-                radarNowcast = nowcast.await(),
+                radarPrecipitation = if (useJmaServices) radar.await() else dwdRadar.await()?.precipitation,
+                radarNowcast = if (useJmaServices) nowcast.await() else dwdRadar.await()?.nowcast,
             ),
         )
     }

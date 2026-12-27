@@ -3,6 +3,7 @@ package com.example.weather
 import android.content.Context
 import com.example.weather.data.api.AirQualityClient
 import com.example.weather.data.api.AppUpdateClient
+import com.example.weather.data.api.DwdRadarClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
@@ -26,6 +27,8 @@ object AppServices {
     lateinit var airQualityClient: AirQualityClient
         private set
     lateinit var radarClient: JmaRadarClient
+        private set
+    lateinit var dwdRadarClient: DwdRadarClient
         private set
     lateinit var disasterClient: JmaDisasterClient
         private set
@@ -53,6 +56,7 @@ object AppServices {
         val amedasClient = JmaAmedasClient(httpClient, json)
         airQualityClient = AirQualityClient(httpClient, json)
         radarClient = JmaRadarClient(httpClient, json)
+        dwdRadarClient = DwdRadarClient(httpClient, json)
         repository = WeatherRepository(
             appContext,
             openMeteoClient,
@@ -62,6 +66,7 @@ object AppServices {
             cache,
             photonClient = PhotonGeocodingClient(httpClient, json),
             platformPlaceSearch = PlatformPlaceSearch(appContext),
+            dwdRadarClient = dwdRadarClient,
         )
         disasterClient = JmaDisasterClient(httpClient, json)
         regionalForecastClient = JmaRegionalForecastClient(httpClient, json)
