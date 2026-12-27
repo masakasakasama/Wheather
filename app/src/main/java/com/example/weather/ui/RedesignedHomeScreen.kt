@@ -104,7 +104,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.weather.WeatherUiState
 import com.example.weather.data.api.JmaRegionalForecast
 import com.example.weather.data.model.CurrentCondition
 import com.example.weather.data.model.CurrentTemperatureKind
@@ -150,7 +149,7 @@ private val RedesignTrack = Color(0xFF223042)
 private val RedesignDivider = Color(0x20FFFFFF)
 
 @Composable
-fun RedesignedHomeScreen(
+internal fun RedesignedHomeScreen(
     state: WeatherUiState,
     appVersionName: String,
     onRefresh: () -> Unit,

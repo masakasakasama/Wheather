@@ -1,4 +1,4 @@
-package com.example.weather
+package com.example.weather.location
 
 import java.time.LocalDateTime
 import java.time.ZoneId

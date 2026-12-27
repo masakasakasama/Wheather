@@ -1,11 +1,11 @@
 package com.example.weather.location
 
-import com.example.weather.WeatherUiState
 import com.example.weather.data.model.LiveRadar
 import com.example.weather.data.model.PresetLocations
 import com.example.weather.data.model.RadarEcho
 import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.WeatherLocation
+import com.example.weather.ui.WeatherUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

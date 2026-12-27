@@ -1,7 +1,6 @@
 package com.example.weather.ui
 
 import androidx.compose.runtime.Composable
-import com.example.weather.WeatherUiState
 import com.example.weather.data.model.ExpectedPrecipitation
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
@@ -23,7 +22,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     state: WeatherUiState,
     appVersionName: String,
     onRefresh: () -> Unit,
