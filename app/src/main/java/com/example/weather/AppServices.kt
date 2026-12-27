@@ -11,6 +11,7 @@ import com.example.weather.data.api.JmaRegionalForecastClient
 import com.example.weather.data.api.OpenMeteoClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
+import com.example.weather.data.api.RainRadars
 import com.example.weather.data.cache.WeatherCache
 import com.example.weather.data.repository.WeatherRepository
 import com.example.weather.notification.WeatherNotificationCenter
@@ -28,7 +29,7 @@ object AppServices {
         private set
     lateinit var radarClient: JmaRadarClient
         private set
-    lateinit var dwdRadarClient: DwdRadarClient
+    lateinit var rainRadars: RainRadars
         private set
     lateinit var disasterClient: JmaDisasterClient
         private set
@@ -56,17 +57,16 @@ object AppServices {
         val amedasClient = JmaAmedasClient(httpClient, json)
         airQualityClient = AirQualityClient(httpClient, json)
         radarClient = JmaRadarClient(httpClient, json)
-        dwdRadarClient = DwdRadarClient(httpClient, json)
+        rainRadars = RainRadars(listOf(radarClient, DwdRadarClient(httpClient, json)))
         repository = WeatherRepository(
             appContext,
             openMeteoClient,
             airQualityClient,
             amedasClient,
-            radarClient,
+            rainRadars,
             cache,
             photonClient = PhotonGeocodingClient(httpClient, json),
             platformPlaceSearch = PlatformPlaceSearch(appContext),
-            dwdRadarClient = dwdRadarClient,
         )
         disasterClient = JmaDisasterClient(httpClient, json)
         regionalForecastClient = JmaRegionalForecastClient(httpClient, json)

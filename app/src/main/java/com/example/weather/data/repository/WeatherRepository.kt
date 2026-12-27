@@ -4,12 +4,11 @@ import android.content.Context
 import android.util.Log
 import androidx.glance.appwidget.updateAll
 import com.example.weather.data.api.AirQualityClient
-import com.example.weather.data.api.DwdRadarClient
 import com.example.weather.data.api.JmaAmedasClient
-import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.OpenMeteoClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
+import com.example.weather.data.api.RainRadars
 import com.example.weather.data.cache.WeatherCache
 import com.example.weather.data.cache.WidgetMode
 import com.example.weather.location.LocationProvider
@@ -24,7 +23,6 @@ import com.example.weather.data.model.canonicalizedSavedLocations
 import com.example.weather.data.model.decisionDiagnostics
 import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.identityKey
-import com.example.weather.data.model.isCoveredByDwdRadar
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
@@ -45,12 +43,11 @@ class WeatherRepository(
     private val openMeteoClient: OpenMeteoClient,
     private val airQualityClient: AirQualityClient,
     private val amedasClient: JmaAmedasClient,
-    private val radarClient: JmaRadarClient,
+    private val rainRadars: RainRadars,
     private val cache: WeatherCache,
     private val temperatureConsensusEngine: TemperatureConsensusEngine = TemperatureConsensusEngine(),
     private val photonClient: PhotonGeocodingClient? = null,
     private val platformPlaceSearch: PlatformPlaceSearch? = null,
-    private val dwdRadarClient: DwdRadarClient? = null,
 ) {
     private val savedLocationsMutex = Mutex()
     private val refreshMutex = Mutex()
@@ -86,27 +83,7 @@ class WeatherRepository(
         val airQuality = async {
             runCatching { airQualityClient.fetchAirQuality(location) }.getOrNull()
         }
-        val radar = async {
-            if (useJmaServices) {
-                runCatching { radarClient.latestPrecipitation(location) }.getOrNull()
-            } else {
-                null
-            }
-        }
-        val nowcast = async {
-            if (useJmaServices) {
-                runCatching { radarClient.latestNowcast(location) }.getOrNull()
-            } else {
-                null
-            }
-        }
-        val dwdRadar = async {
-            if (!useJmaServices && location.isCoveredByDwdRadar()) {
-                runCatching { dwdRadarClient?.latest(location) }.getOrNull()
-            } else {
-                null
-            }
-        }
+        val radar = async { rainRadars.at(location)?.latestReading(location) }
         val accuracy = async { cache.readTemperatureAccuracyOnce() }
         val consensus = temperatureConsensusEngine.apply(
             base = forecast.await(),
@@ -117,8 +94,8 @@ class WeatherRepository(
         consensus.copy(
             snapshot = consensus.snapshot.copy(
                 airQuality = airQuality.await(),
-                radarPrecipitation = if (useJmaServices) radar.await() else dwdRadar.await()?.precipitation,
-                radarNowcast = if (useJmaServices) nowcast.await() else dwdRadar.await()?.nowcast,
+                radarPrecipitation = radar.await()?.precipitation,
+                radarNowcast = radar.await()?.nowcast,
             ),
         )
     }

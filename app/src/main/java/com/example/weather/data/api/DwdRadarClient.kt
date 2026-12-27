@@ -23,12 +23,19 @@ private val BrightSkyTime = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm'Z'")
 class DwdRadarClient(
     private val httpClient: OkHttpClient,
     private val json: Json,
-) {
+) : RainRadar {
     private val radarClient by lazy {
         httpClient.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
     }
 
-    suspend fun latest(location: WeatherLocation): DwdRadarReading? {
+    override fun covers(location: WeatherLocation): Boolean = location.isCoveredByDwdRadar()
+
+    override suspend fun latestReading(location: WeatherLocation): RadarReading {
+        val reading = runCatching { latest(location) }.getOrNull()
+        return RadarReading(reading?.precipitation, reading?.nowcast)
+    }
+
+    internal suspend fun latest(location: WeatherLocation): DwdRadarReading? {
         if (!location.isCoveredByDwdRadar()) return null
         return withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
@@ -53,5 +60,6 @@ class DwdRadarClient(
         }
     }
 
-    suspend fun latestObservation(location: WeatherLocation): RadarObservation? = latest(location)?.toObservation()
+    override suspend fun latestObservation(location: WeatherLocation): RadarObservation? =
+        latest(location)?.toObservation()
 }

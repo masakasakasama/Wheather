@@ -308,10 +308,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 pollForegroundRadar(
                     location = location,
                     previous = uiState.value.liveRadar,
-                    observe = {
-                        if (it.isInJapan()) AppServices.radarClient.latestObservation(it)
-                        else AppServices.dwdRadarClient.latestObservation(it)
-                    },
+                    observe = { AppServices.rainRadars.at(it)?.latestObservation(it) },
                     publish = { reading ->
                         _uiState.update {
                             if (it.radarTarget() == reading.location) it.copy(liveRadar = reading) else it

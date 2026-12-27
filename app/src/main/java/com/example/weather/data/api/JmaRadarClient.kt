@@ -30,16 +30,24 @@ import java.util.concurrent.TimeUnit
 class JmaRadarClient(
     private val httpClient: OkHttpClient,
     private val json: Json,
-) {
+) : RainRadar {
     private val observationClient by lazy {
         httpClient.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
+    }
+
+    override fun covers(location: WeatherLocation): Boolean = location.isInJapan()
+
+    override suspend fun latestReading(location: WeatherLocation): RadarReading = coroutineScope {
+        val precipitation = async { runCatching { latestPrecipitation(location) }.getOrNull() }
+        val nowcast = async { runCatching { latestNowcast(location) }.getOrNull() }
+        RadarReading(precipitation.await(), nowcast.await())
     }
 
     /**
      * Independent, short request for the current-condition card. Only observed frames
      * and the actual grid point can mark it wet, including the weakest recognised echo.
      */
-    internal suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
+    override suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
         if (!location.isInJapan()) return null
         return withTimeoutOrNull(8_000L) {
             withContext(Dispatchers.IO) {
@@ -68,7 +76,7 @@ class JmaRadarClient(
      * Forecast frames (5-minute steps up to +60 min) issued from the latest observation.
      * Returns null rather than guessing when the forecast list cannot be read.
      */
-    suspend fun latestNowcast(location: WeatherLocation): RadarNowcast? = withContext(Dispatchers.IO) {
+    internal suspend fun latestNowcast(location: WeatherLocation): RadarNowcast? = withContext(Dispatchers.IO) {
         if (!location.isInJapan()) return@withContext null
         val forecastTimes = targetTimes(FORECAST_TARGET_TIMES_URL).preferHighResolution()
         val baseTime = forecastTimes.maxOfOrNull { it.basetime } ?: return@withContext null
@@ -132,19 +140,12 @@ class JmaRadarClient(
         }.getOrNull()
     }
 
-    suspend fun latestPrecipitation(location: WeatherLocation): RadarPrecipitation? = withContext(Dispatchers.IO) {
+    internal suspend fun latestPrecipitation(location: WeatherLocation): RadarPrecipitation? = withContext(Dispatchers.IO) {
         if (!location.isInJapan()) return@withContext null
         val frame = latestFrame()
-        var representativeIntensity: Double? = null
-        for (zoom in listOf(10, 8, 6)) {
-            val candidate = representativeIntensityAtZoom(frame, location, zoom)
-            if (candidate != null) {
-                representativeIntensity = candidate
-                break
-            }
-        }
-        val intensity = representativeIntensity
-            ?: throw IOException("JMA radar tile coverage was insufficient")
+        val intensity = listOf(10, 8, 6).firstNotNullOfOrNull { zoom ->
+            representativeIntensityAtZoom(frame, location, zoom)
+        } ?: throw IOException("JMA radar tile coverage was insufficient")
         RadarPrecipitation(
             intensityLowerBoundMmPerHour = intensity,
             observedAtMillis = frame.validTime.toRadarEpochMillis(),
