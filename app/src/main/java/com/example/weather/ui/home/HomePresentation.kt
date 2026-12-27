@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.home
 
 import java.time.DayOfWeek
 import java.time.Instant

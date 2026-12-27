@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.home
 
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.isRainCode

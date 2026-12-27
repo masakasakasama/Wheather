@@ -20,7 +20,7 @@ import java.util.Locale
  * loading or when no geocoder/name is available.
  */
 @Composable
-fun rememberDisplayPlaceName(location: WeatherLocation): String {
+internal fun rememberDisplayPlaceName(location: WeatherLocation): String {
     val fallback = location.displayCity()
     val device = location.isDeviceLocation()
     if (!device && (location.isInJapan() || fallback.none { it in 'ァ'..'ヿ' })) return fallback

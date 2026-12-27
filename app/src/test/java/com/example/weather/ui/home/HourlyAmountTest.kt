@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.home
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

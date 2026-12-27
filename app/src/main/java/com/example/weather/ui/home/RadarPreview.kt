@@ -1,12 +1,8 @@
-package com.example.weather.ui
+package com.example.weather.ui.home
 
-import android.graphics.Bitmap
-import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -40,22 +36,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.weather.AppServices
-import com.example.weather.data.api.RadarFrame
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
-import com.example.weather.data.model.radarTilePosition
 import com.example.weather.data.model.toRadarDisplayTime
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import java.io.IOException
-
-private val RadarBlue = Color(0xFF5BA2FF)
-private val RadarText = Color(0xFFF2F7FC)
+import com.example.weather.ui.WeatherPalette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 @Composable
-fun RadarPreview(location: WeatherLocation, refreshKey: Long, modifier: Modifier = Modifier) {
+internal fun RadarPreview(location: WeatherLocation, refreshKey: Long, modifier: Modifier = Modifier) {
     if (!location.isInJapan()) return
     var state by remember(location) { mutableStateOf<RadarUiState>(RadarUiState.Loading) }
     var retry by remember(location) { mutableIntStateOf(0) }
@@ -80,7 +69,8 @@ fun RadarPreview(location: WeatherLocation, refreshKey: Long, modifier: Modifier
     }
     Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF121A24)), contentAlignment = Alignment.Center) {
         when (val radar = state) {
-            RadarUiState.Loading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = RadarBlue)
+            RadarUiState.Loading ->
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = WeatherPalette.Primary)
             is RadarUiState.Error -> FilledTonalButton(onClick = { retry++ }) {
                 Text("${radar.message} ・ 再試行", fontSize = 12.sp)
             }
@@ -89,16 +79,21 @@ fun RadarPreview(location: WeatherLocation, refreshKey: Long, modifier: Modifier
                 Row(Modifier.align(Alignment.TopEnd).padding(6.dp)
                     .clip(RoundedCornerShape(16.dp)).background(Color(0xE6112439)),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (radar.zoom == 10) "広域" else "詳細",
-                        Modifier.clickable { zoom = if (radar.zoom == 10) 8 else 10; retry++ }
-                            .padding(horizontal = 14.dp, vertical = 10.dp), color = RadarText, fontSize = 12.sp)
+                    Text(if (radar.zoom == PREVIEW_RADAR_ZOOM) "広域" else "詳細",
+                        Modifier.clickable {
+                            zoom = if (radar.zoom == PREVIEW_RADAR_ZOOM) DEFAULT_RADAR_ZOOM else PREVIEW_RADAR_ZOOM
+                            retry++
+                        }
+                            .padding(horizontal = 14.dp, vertical = 10.dp), color = HomeColors.Text, fontSize = 12.sp)
                     Icon(Icons.Outlined.Refresh, "レーダー更新",
-                        Modifier.clickable { retry++ }.padding(10.dp).size(18.dp), tint = RadarText)
+                        Modifier.clickable { retry++ }.padding(10.dp).size(18.dp), tint = HomeColors.Text)
                 }
                 Text(
                     "気象庁レーダー ${radar.frame.validTime.toRadarDisplayTime()}",
-                    modifier = Modifier.align(Alignment.BottomStart).background(Color(0xFF101820).copy(alpha = 0.94f)).padding(7.dp),
-                    color = RadarText,
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .background(Color(0xFF101820).copy(alpha = 0.94f))
+                        .padding(7.dp),
+                    color = HomeColors.Text,
                     fontSize = 10.sp,
                 )
             }
@@ -157,83 +152,4 @@ private fun RadarTileGrid(radar: RadarUiState.Ready, modifier: Modifier) {
             fontSize = 8.sp,
         )
     }
-}
-
-private suspend fun loadRadar(location: WeatherLocation, zoom: Int): RadarUiState.Ready {
-    val client = AppServices.radarClient
-    require(zoom in listOf(6, 8, 10))
-    val frame = client.latestFrame()
-    val tileCount = 1 shl zoom
-    val position = location.radarTilePosition(zoom)
-    val centerX = position.tileX.floorMod(tileCount)
-    val centerY = position.tileY
-    val tiles = coroutineScope {
-        (-1..1).flatMap { dy ->
-            (-1..1).map { dx ->
-                async {
-                    val x = (centerX + dx).floorMod(tileCount)
-                    val y = centerY + dy
-                    val radarUrl = frame.tileTemplate
-                        .replace("{z}", zoom.toString())
-                        .replace("{x}", x.toString())
-                        .replace("{y}", y.toString())
-                    val overlay = async { client.fetchBitmap(radarUrl) }
-                    RadarTile(
-                        dx = dx + 1,
-                        dy = dy + 1,
-                        base = baseTile(zoom, x, y),
-                        radar = overlay.await(),
-                    )
-                }
-            }
-        }.awaitAll()
-    }
-    val center = tiles.first { it.dx == 1 && it.dy == 1 }
-    validateRadar(zoom, center.radar != null, tiles.count { it.radar != null })?.let {
-        throw IOException(it)
-    }
-    return RadarUiState.Ready(
-        frame = frame,
-        zoom = zoom,
-        tiles = tiles,
-        fractionX = position.fractionX.toFloat(),
-        fractionY = position.fractionY.toFloat(),
-    )
-}
-
-/**
- * Base map tiles rarely change, and the OpenStreetMap tile policy requires clients to
- * cache them instead of re-downloading on every 10-minute weather refresh.
- */
-private val baseTileCache = LruCache<String, Bitmap>(36)
-
-private suspend fun baseTile(zoom: Int, x: Int, y: Int): Bitmap? {
-    val url = "https://tile.openstreetmap.org/$zoom/$x/$y.png"
-    baseTileCache.get(url)?.let { return it }
-    return AppServices.radarClient.fetchBitmap(url)?.also { baseTileCache.put(url, it) }
-}
-
-private sealed interface RadarUiState {
-    data object Loading : RadarUiState
-    data class Error(val message: String) : RadarUiState
-    data class Ready(
-        val frame: RadarFrame,
-        val zoom: Int,
-        val tiles: List<RadarTile>,
-        val fractionX: Float,
-        val fractionY: Float,
-    ) : RadarUiState
-}
-
-private data class RadarTile(val dx: Int, val dy: Int, val base: Bitmap?, val radar: Bitmap?)
-
-private fun Int.floorMod(divisor: Int): Int = ((this % divisor) + divisor) % divisor
-
-private const val DEFAULT_RADAR_ZOOM = 8
-internal const val PREVIEW_RADAR_ZOOM = 10
-
-internal fun validateRadar(zoom: Int, centerLoaded: Boolean, loaded: Int): String? = when {
-    zoom !in listOf(6, 8, 10) -> "対応外の縮尺"
-    !centerLoaded || loaded == 0 -> "中心の雨雲データを取得できません"
-    else -> null
 }

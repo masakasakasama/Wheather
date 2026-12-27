@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.home
 
 import com.example.weather.data.model.HourlyWeather
 import java.time.LocalDateTime
@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class ForecastFrontPageTest {
+class RainSnowTextTest {
     private val now = LocalDateTime.parse("2026-12-20T09:24")
     private val today = now.toLocalDate()
 

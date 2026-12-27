@@ -1,8 +1,9 @@
 package com.example.weather.ui
 
+import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherScene
 import com.example.weather.data.model.weatherScene
-import com.example.weather.data.model.WeatherLocation
+import com.example.weather.ui.home.flagEmoji
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -73,7 +73,7 @@ internal fun AnimatedSkySymbol(scene: WeatherScene, night: Boolean, modifier: Mo
         val unit = size.minDimension / 100f
         val clear = scene == WeatherScene.CLEAR
         val storm = scene == WeatherScene.STORM
-        val snow = scene == WeatherScene.SNOW || scene == WeatherScene.SNOW_SHOWER
+        val snow = scene.isSnow
         val wet = snow || scene.hasRain
         scale(unit, pivot = Offset.Zero) {
             if (clear || scene == WeatherScene.PARTLY || scene == WeatherScene.SHOWER || scene == WeatherScene.SNOW_SHOWER) {

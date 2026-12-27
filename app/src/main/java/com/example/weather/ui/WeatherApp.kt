@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weather.BuildConfig
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.ui.home.HomeActions
+import com.example.weather.ui.home.HomeScreen
 
 /** The whole app below the theme: state, permission prompts, the home screen and its dialogs. */
 @Composable

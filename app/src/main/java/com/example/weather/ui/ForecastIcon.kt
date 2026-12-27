@@ -39,6 +39,9 @@ internal fun nightAt(time: LocalTime, sunrise: String?, sunset: String?): Boolea
 private val ice = Color(0xFFA2E2FF)
 private val outline = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
+internal val WeatherScene.isSnow: Boolean
+    get() = this == WeatherScene.SNOW || this == WeatherScene.SNOW_SHOWER
+
 internal fun artIndex(code: Int?, night: Boolean = false): Int? = when (weatherScene(code)) {
     WeatherScene.CLEAR -> if (night) 7 else 0
     WeatherScene.PARTLY -> if (night) 8 else 1

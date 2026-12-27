@@ -35,6 +35,10 @@ internal data class WeatherUiState(
     val liveRadar: LiveRadar? = null,
     val regionalForecast: JmaRegionalReading? = null,
 ) {
+    /** The device location is selected, but the shown coordinates are not a fix from this visit. */
+    val isDeviceLocationUnverified: Boolean
+        get() = selectedLocation.isDeviceLocation() && selectedLocation != verifiedLocation
+
     internal fun regionalForecastTarget(): WeatherLocation? =
         radarTarget()?.takeIf { it.isInJapan() }?.takeUnless { it.isDeviceLocation() && approximate }
 
