@@ -74,15 +74,6 @@ internal object HomePresentation {
         "${parsed.monthValue}/${parsed.dayOfMonth}"
     }.getOrDefault(date.takeLast(5))
 
-    /**
-     * Municipality for the header ("渋谷区", "横浜市"). Falls back to finer, then coarser
-     * address parts; null when the geocoder returned nothing usable.
-     */
-    fun placeLabel(locality: String?, subLocality: String?, subAdminArea: String?, adminArea: String?): String? =
-        listOf(locality, subLocality, subAdminArea, adminArea)
-            .firstOrNull { !it.isNullOrBlank() }
-            ?.trim()
-
     fun temperatureLabel(value: Double?): String = value?.roundToInt()?.let { "$it°" } ?: "--°"
 
     /** "DE" → 🇩🇪 (two regional indicator symbols). Null for anything that is not a 2-letter code. */

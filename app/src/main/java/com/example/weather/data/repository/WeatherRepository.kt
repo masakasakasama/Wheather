@@ -13,6 +13,7 @@ import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.cache.WeatherCache
 import com.example.weather.data.cache.WidgetMode
 import com.example.weather.location.LocationProvider
+import com.example.weather.location.resolvePlaceName
 import com.example.weather.widget.installedWeatherWidgets
 import com.example.weather.data.model.LocationSearchResult
 import com.example.weather.data.model.NotificationSettings
@@ -28,7 +29,6 @@ import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.mergePlaceCandidates
 import com.example.weather.data.model.toWeatherLocation
-import com.example.weather.ui.resolvePlaceName
 import com.example.weather.widget.SquareWidgetClock
 import com.example.weather.widget.WeatherSquareWidget
 import com.example.weather.widget.WeatherWidget

@@ -3,14 +3,10 @@ package com.example.weather.data.api
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
-import android.os.Build
 import com.example.weather.data.model.PlaceCandidate
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
+import com.example.weather.location.addressesNamed
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-import kotlin.coroutines.resume
 
 /**
  * Forward search with the phone's own geocoder (Google on most devices), which
@@ -21,34 +17,10 @@ class PlatformPlaceSearch(private val context: Context) {
     suspend fun search(query: String): List<PlaceCandidate> {
         val normalized = query.trim()
         if (normalized.length < 2 || !Geocoder.isPresent()) return emptyList()
-        val addresses = withTimeoutOrNull(8_000) { lookup(normalized) }.orEmpty()
+        val addresses = withTimeoutOrNull(8_000) {
+            Geocoder(context, Locale.JAPAN).addressesNamed(normalized, 5)
+        }.orEmpty()
         return addresses.mapNotNull { it.toCandidate() }
-    }
-
-    private suspend fun lookup(query: String): List<Address> {
-        val geocoder = Geocoder(context, Locale.JAPAN)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            suspendCancellableCoroutine { continuation ->
-                geocoder.getFromLocationName(
-                    query,
-                    5,
-                    object : Geocoder.GeocodeListener {
-                        override fun onGeocode(addresses: MutableList<Address>) {
-                            if (continuation.isActive) continuation.resume(addresses.toList())
-                        }
-
-                        override fun onError(errorMessage: String?) {
-                            if (continuation.isActive) continuation.resume(emptyList())
-                        }
-                    },
-                )
-            }
-        } else {
-            withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION")
-                runCatching { geocoder.getFromLocationName(query, 5).orEmpty() }.getOrDefault(emptyList())
-            }
-        }
     }
 
     private fun Address.toCandidate(): PlaceCandidate? {
