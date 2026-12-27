@@ -33,19 +33,7 @@ internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, conditio
     val currentHourKey = snapshot.hourly.firstOrNull { hour ->
         parseForecastTime(hour.time) == hourStart
     }?.time
-    val hours = snapshot.hourly
-        .fromHourOf(now)
-        .take(24)
-        .map { hour ->
-            // Keep the observed temperature separate from model condition codes. Radar measures intensity, not phase.
-            if (hour.time == currentHourKey) {
-                hour.copy(
-                    temperatureC = snapshot.current.temperatureC ?: hour.temperatureC,
-                )
-            } else {
-                hour
-            }
-        }
+    val hours = snapshot.hourly.fromHourOf(now).take(24)
     val showAmount = hours.any {
         (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).let { s -> s.hasRain || s.isSnow }
     }
@@ -63,7 +51,8 @@ internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, conditio
             isNow = isNow,
             weatherCode = if (current != null) current.weatherCode else hour.weatherCode,
             night = nightAt(local.toLocalTime(), day?.sunrise, day?.sunset),
-            temperatureC = hour.temperatureC,
+            // Observed where there is a station; it never decides the icon, and radar cannot tell rain from snow.
+            temperatureC = snapshot.current.temperatureC?.takeIf { isNow } ?: hour.temperatureC,
             probabilityLabel = if (current != null) "実測" else {
                 HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability)
             },

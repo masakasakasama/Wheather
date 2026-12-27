@@ -22,7 +22,7 @@ import java.time.Instant
 
 @Composable
 internal fun SourcesSection(snapshot: WeatherSnapshot, state: WeatherUiState, nowMillis: Long) {
-    SectionCard(Modifier) {
+    SectionCard {
         SectionTitle("データについて")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (snapshot.location.hasRainRadar()) {

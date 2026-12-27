@@ -25,11 +25,7 @@ internal suspend fun loadRadar(location: WeatherLocation, zoom: Int): RadarUiSta
                 async {
                     val x = (centerX + dx).floorMod(tileCount)
                     val y = centerY + dy
-                    val radarUrl = frame.tileTemplate
-                        .replace("{z}", zoom.toString())
-                        .replace("{x}", x.toString())
-                        .replace("{y}", y.toString())
-                    val overlay = async { client.fetchBitmap(radarUrl) }
+                    val overlay = async { client.fetchBitmap(frame.tileUrl(zoom, x, y)) }
                     RadarTile(
                         dx = dx + 1,
                         dy = dy + 1,
