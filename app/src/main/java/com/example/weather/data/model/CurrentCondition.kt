@@ -31,7 +31,11 @@ fun WeatherSnapshot.currentCondition(
     nowMillis: Long = System.currentTimeMillis(),
     observation: RadarObservation? = null,
 ): CurrentCondition {
-    val live = observation?.takeIf { it.isFresh(nowMillis) }
+    // Not isFresh (10 min): with 5-minute polls of frames published ~2 minutes late, a reading
+    // can be ~12 minutes old before it is replaced, and model rain would flicker back.
+    val live = observation?.takeIf {
+        it.observedAtMillis > 0 && nowMillis - it.observedAtMillis in 0..RadarFreshnessMillis
+    }
     val stored = freshRadarPrecipitation(nowMillis)
     return when {
         live != null && (stored == null || live.observedAtMillis >= stored.observedAtMillis) ->

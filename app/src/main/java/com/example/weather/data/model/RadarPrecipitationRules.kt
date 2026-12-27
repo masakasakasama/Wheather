@@ -2,7 +2,7 @@ package com.example.weather.data.model
 
 import kotlin.math.abs
 
-private const val RadarFreshnessMillis = 15 * 60 * 1000L
+internal const val RadarFreshnessMillis = 15 * 60 * 1000L
 private const val MinimumRecognizedRadarPixels = 5
 private const val MinimumWeakEchoPixels = 6
 

@@ -184,7 +184,7 @@ fun RedesignedHomeScreen(
     }
     val forecastTime = snapshot?.let { Instant.ofEpochMilli(nowMillis).atZone(it.forecastZoneId()).toLocalDateTime() }
     val regional = state.regionalForecastForSelected(nowMillis)
-    val currentObservation = state.readingForSelectedLocation()?.freshObservation(nowMillis)
+    val currentObservation = state.readingForSelectedLocation()?.observation
     val condition = snapshot?.currentCondition(nowMillis, currentObservation)
     val live = weatherScene(condition?.weatherCode)
     val listState = rememberLazyListState()

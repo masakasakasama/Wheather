@@ -40,6 +40,18 @@ class CurrentConditionTest {
     }
 
     @Test
+    fun liveReadingCountsForFifteenMinutesBetweenPolls() {
+        fun condition(ageMinutes: Int) = snapshot(radar = null).currentCondition(
+            nowMillis, RadarObservation(nowMillis - ageMinutes * 60_000L, RadarEcho.NOT_DETECTED),
+        )
+
+        assertEquals(RainNow.DRY, condition(12).rain)
+        assertEquals(3, condition(12).weatherCode)
+        assertEquals(RainNow.UNKNOWN, condition(16).rain)
+        assertEquals(RainNow.UNKNOWN, condition(-1).rain)
+    }
+
+    @Test
     fun withoutRadarARainCodeNeedsAMeasurableAmount() {
         assertEquals(3, snapshot(radar = null, amount = 0.0).currentCondition(nowMillis).weatherCode)
         assertEquals(61, snapshot(radar = null, amount = 0.1).currentCondition(nowMillis).weatherCode)
