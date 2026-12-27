@@ -17,7 +17,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 class JmaDisasterClient(
     private val httpClient: OkHttpClient,
@@ -51,49 +50,39 @@ class JmaDisasterClient(
 
     private fun fetchWarningSummary(office: JmaOffice, location: WeatherLocation): WarningSummary {
         val localArea = localWarningArea(office, location)
-        val request = Request.Builder()
-            .url("https://www.jma.go.jp/bosai/warning/data/warning/${office.code}.json")
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return WarningSummary(null, emptyList(), localArea?.name)
-            val root = json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject
-            val headline = root["headlineText"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            val warningNames = mutableSetOf<String>()
-            root["areaTypes"]?.jsonArray.orEmpty().forEach { areaType ->
-                areaType.jsonObject["areas"]?.jsonArray.orEmpty().forEach { area ->
-                    val areaCode = area.jsonObject["code"]?.jsonPrimitive?.contentOrNull
-                    if (localArea != null && !localArea.matches(areaCode)) return@forEach
-                    area.jsonObject["warnings"]?.jsonArray.orEmpty().forEach { warning ->
-                        val item = warning.jsonObject
-                        val status = item["status"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                        val code = item["code"]?.jsonPrimitive?.contentOrNull
-                        if (code != null && status != "解除") {
-                            warningNames += warningName(code)
-                        }
+        val body = httpClient.getTextOrNull("https://www.jma.go.jp/bosai/warning/data/warning/${office.code}.json")
+            ?: return WarningSummary(null, emptyList(), localArea?.name)
+        val root = json.parseToJsonElement(body).jsonObject
+        val headline = root["headlineText"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val warningNames = mutableSetOf<String>()
+        root["areaTypes"]?.jsonArray.orEmpty().forEach { areaType ->
+            areaType.jsonObject["areas"]?.jsonArray.orEmpty().forEach { area ->
+                val areaCode = area.jsonObject["code"]?.jsonPrimitive?.contentOrNull
+                if (localArea != null && !localArea.matches(areaCode)) return@forEach
+                area.jsonObject["warnings"]?.jsonArray.orEmpty().forEach { warning ->
+                    val item = warning.jsonObject
+                    val status = item["status"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val code = item["code"]?.jsonPrimitive?.contentOrNull
+                    if (code != null && status != "解除") {
+                        warningNames += warningName(code)
                     }
                 }
             }
-            val activeWarnings = warningNames.sortedWith(warningComparator)
-            return WarningSummary(
-                headline = headline.takeIf { activeWarnings.isNotEmpty() },
-                activeWarnings = activeWarnings,
-                areaName = localArea?.name,
-            )
         }
+        val activeWarnings = warningNames.sortedWith(warningComparator)
+        return WarningSummary(
+            headline = headline.takeIf { activeWarnings.isNotEmpty() },
+            activeWarnings = activeWarnings,
+            areaName = localArea?.name,
+        )
     }
 
     private fun fetchTyphoons(): List<TyphoonSummary> {
-        val request = Request.Builder()
-            .url("https://www.jma.go.jp/bosai/typhoon/data/targetTc.json")
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        return httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use emptyList()
-            val root = json.parseToJsonElement(response.body?.string().orEmpty())
-            if (root !is JsonArray) return@use emptyList()
-            root.mapNotNull { element -> element.toTyphoonSummary() }
-        }
+        val body = httpClient.getTextOrNull("https://www.jma.go.jp/bosai/typhoon/data/targetTc.json")
+            ?: return emptyList()
+        val root = json.parseToJsonElement(body)
+        if (root !is JsonArray) return emptyList()
+        return root.mapNotNull { element -> element.toTyphoonSummary() }
     }
 
     private fun JsonElement.toTyphoonSummary(): TyphoonSummary? {

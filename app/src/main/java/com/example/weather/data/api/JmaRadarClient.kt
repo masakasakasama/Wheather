@@ -23,7 +23,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -105,15 +104,8 @@ class JmaRadarClient(
     }
 
     private fun targetTimes(url: String, client: OkHttpClient = httpClient): List<RadarTargetTime> {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("JMA radar target time request failed")
-            val body = response.body?.string().orEmpty()
-            return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
-        }
+        val body = client.getTextOrNull(url) ?: throw IOException("JMA radar target time request failed")
+        return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
     }
 
     private fun frameOf(baseTime: String, validTime: String) = RadarFrame(
@@ -128,10 +120,7 @@ class JmaRadarClient(
     private suspend fun fetchDecoded(
         url: String, options: BitmapFactory.Options, client: OkHttpClient = httpClient,
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
+        val request = getRequest(url)
         runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null

@@ -13,9 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import kotlin.math.abs
-import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
@@ -101,16 +99,7 @@ class JmaAmedasClient(
         }
     }
 
-    private fun getText(url: String): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("JMA AMeDAS request failed: HTTP ${response.code}")
-            return response.body?.string() ?: throw IOException("JMA AMeDAS response was empty")
-        }
-    }
+    private fun getText(url: String): String = httpClient.getText(url, "JMA AMeDAS")
 
     companion object {
         /**

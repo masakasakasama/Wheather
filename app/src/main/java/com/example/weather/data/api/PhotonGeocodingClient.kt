@@ -8,8 +8,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.IOException
 
 /**
  * Typo-tolerant worldwide place search (Photon by komoot, OpenStreetMap data).
@@ -28,15 +26,8 @@ class PhotonGeocodingClient(
             .addQueryParameter("limit", "15")
             .addQueryParameter("lang", "en")
             .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Photon request failed: HTTP ${response.code}")
-            val body = response.body?.string() ?: throw IOException("Photon response was empty")
-            parsePhotonPlaces(json, body)
-        }
+            .toString()
+        parsePhotonPlaces(json, httpClient.getText(url, "Photon"))
     }
 }
 

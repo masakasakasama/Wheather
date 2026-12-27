@@ -18,7 +18,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
@@ -96,12 +95,11 @@ private fun boundedRead(httpClient: OkHttpClient): suspend (String) -> String? {
     val client = httpClient.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
     return { url ->
         withContext(Dispatchers.IO) {
-            client.newCall(Request.Builder().url(url).header("User-Agent", "PersonalWeather/1.0").build())
-                .execute().use { response ->
-                    val max = 1_500_000L
-                    if (!response.isSuccessful) null else response.peekBody(max + 1).bytes()
-                        .takeIf { it.size <= max }?.toString(Charsets.UTF_8)
-                }
+            client.newCall(getRequest(url)).execute().use { response ->
+                val max = 1_500_000L
+                if (!response.isSuccessful) null else response.peekBody(max + 1).bytes()
+                    .takeIf { it.size <= max }?.toString(Charsets.UTF_8)
+            }
         }
     }
 }

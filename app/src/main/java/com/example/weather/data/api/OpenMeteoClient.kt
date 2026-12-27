@@ -25,7 +25,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 class OpenMeteoClient(
     private val httpClient: OkHttpClient,
@@ -85,20 +84,10 @@ class OpenMeteoClient(
             .addQueryParameter("language", "ja")
             .addQueryParameter("format", "json")
             .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Open-Meteo geocoding request failed: HTTP ${response.code}")
-            }
-            val body = response.body?.string() ?: throw IOException("Open-Meteo geocoding response was empty")
-            json.decodeFromString<GeocodingResponse>(body)
-                .results
-                .map { it.toWeatherLocation() }
-                .distinctBy { it.identityKey() }
-        }
+        json.decodeFromString<GeocodingResponse>(httpClient.getText(url.toString(), "Open-Meteo geocoding"))
+            .results
+            .map { it.toWeatherLocation() }
+            .distinctBy { it.identityKey() }
     }
 
     suspend fun fetchTemperatureModels(location: WeatherLocation): MultiModelTemperatureForecast =
@@ -113,28 +102,9 @@ class OpenMeteoClient(
                 .addQueryParameter("past_days", "1")
                 .addQueryParameter("timezone", "auto")
                 .build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "PersonalWeather/1.0")
-                .build()
-
-            var failure: Exception? = null
-            repeat(2) {
-                try {
-                    httpClient.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            failure = IOException("Open-Meteo multi-model request failed: HTTP ${response.code}")
-                        } else {
-                            val body = response.body?.string()
-                                ?: throw IOException("Open-Meteo multi-model response was empty")
-                            return@withContext parseTemperatureModels(body, models)
-                        }
-                    }
-                } catch (error: Exception) {
-                    failure = error
-                }
+            retryOnce {
+                parseTemperatureModels(httpClient.getText(url.toString(), "Open-Meteo multi-model"), models)
             }
-            throw failure ?: IOException("Open-Meteo multi-model request failed")
         }
 
     private fun request(
@@ -181,24 +151,17 @@ class OpenMeteoClient(
         }
         if (modelId != null) builder.addQueryParameter("models", modelId)
 
-        val request = Request.Builder()
-            .url(builder.build())
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
+        val url = builder.build().toString()
 
-        repeat(2) {
-            try {
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body?.string()
-                        if (body != null) return json.decodeFromString<OpenMeteoResponse>(body).toSnapshot(location)
-                    }
-                }
-            } catch (_: Exception) {
-                // Retry once; final failure falls back to the other provider/cached snapshot.
+        // A final failure falls back to the other provider/cached snapshot.
+        return try {
+            retryOnce {
+                json.decodeFromString<OpenMeteoResponse>(httpClient.getText(url, "Open-Meteo forecast"))
+                    .toSnapshot(location)
             }
+        } catch (_: Exception) {
+            null
         }
-        return null
     }
 
     private fun mergeJapanForecast(
