@@ -9,6 +9,7 @@ import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.JmaRegionalForecastClient
 import com.example.weather.data.api.OpenMeteoClient
+import com.example.weather.data.api.OpenMeteoGeocodingClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.api.RainRadars
@@ -61,6 +62,7 @@ object AppServices {
         repository = WeatherRepository(
             appContext,
             openMeteoClient,
+            OpenMeteoGeocodingClient(httpClient, json),
             airQualityClient,
             amedasClient,
             rainRadars,

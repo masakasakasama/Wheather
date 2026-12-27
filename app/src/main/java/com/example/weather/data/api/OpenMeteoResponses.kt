@@ -1,6 +1,5 @@
 package com.example.weather.data.api
 
-import com.example.weather.data.model.WeatherLocation
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -88,25 +87,3 @@ internal data class OpenMeteoAirQualityHourly(
     val pm10: List<Double?> = emptyList(),
     @SerialName("uv_index") val uvIndex: List<Double?> = emptyList(),
 )
-
-@Serializable
-internal data class GeocodingResponse(
-    val results: List<GeocodingResult> = emptyList(),
-)
-
-@Serializable
-internal data class GeocodingResult(
-    val name: String,
-    val latitude: Double,
-    val longitude: Double,
-    val country: String? = null,
-    @SerialName("country_code") val countryCode: String? = null,
-    @SerialName("admin1") val admin1: String? = null,
-    @SerialName("admin2") val admin2: String? = null,
-)
-
-internal fun GeocodingResult.toWeatherLocation(): WeatherLocation {
-    val area = listOfNotNull(admin1, country).distinct().joinToString(" / ")
-    val label = if (area.isBlank()) name else "$name ($area)"
-    return WeatherLocation(label, latitude, longitude, countryCode)
-}

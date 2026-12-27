@@ -6,6 +6,7 @@ import androidx.glance.appwidget.updateAll
 import com.example.weather.data.api.AirQualityClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.OpenMeteoClient
+import com.example.weather.data.api.OpenMeteoGeocodingClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
 import com.example.weather.data.api.RainRadars
@@ -41,6 +42,7 @@ import kotlinx.coroutines.sync.withLock
 class WeatherRepository(
     private val context: Context,
     private val openMeteoClient: OpenMeteoClient,
+    private val geocodingClient: OpenMeteoGeocodingClient,
     private val airQualityClient: AirQualityClient,
     private val amedasClient: JmaAmedasClient,
     private val rainRadars: RainRadars,
@@ -234,7 +236,7 @@ class WeatherRepository(
      * place gets the usual Japanese label.
      */
     suspend fun searchLocations(query: String): Result<LocationSearchResult> = runCatching {
-        val exact = runCatching { openMeteoClient.searchLocations(query) }
+        val exact = runCatching { geocodingClient.search(query) }
         exact.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@runCatching LocationSearchResult(it) }
 
         val suggestions = coroutineScope {
@@ -249,7 +251,7 @@ class WeatherRepository(
         }
         val matchesByName = coroutineScope {
             suggestions.map { it.searchName }.distinct().associateWith { name ->
-                async { runCatching { openMeteoClient.searchLocations(name) }.getOrDefault(emptyList()) }
+                async { runCatching { geocodingClient.search(name) }.getOrDefault(emptyList()) }
             }.mapValues { (_, pending) -> pending.await() }
         }
         val locations = suggestions
