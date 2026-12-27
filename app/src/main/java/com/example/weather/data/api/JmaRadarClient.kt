@@ -175,6 +175,12 @@ class JmaRadarClient(
         val pixelY = position.pixelY(bitmap.height)
 
         return try {
+            // JMA serves a completely blank tile where there is no echo (a missing frame is a
+            // 404). Blank tiles are also served outside Japan, so this relies on every caller
+            // having checked isInJapan() first.
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val blank = isBlankRadarTile(pixels)
             val samples = mutableListOf<RadarPixelSample>()
             for (dy in -1..1) {
                 for (dx in -1..1) {
@@ -185,7 +191,7 @@ class JmaRadarClient(
                     samples += RadarPixelSample(
                         dx = dx,
                         dy = dy,
-                        intensityLowerBoundMmPerHour = radarIntensityLowerBound(
+                        intensityLowerBoundMmPerHour = if (blank) 0.0 else radarIntensityLowerBound(
                             alpha = color ushr 24 and 0xFF,
                             red = color ushr 16 and 0xFF,
                             green = color ushr 8 and 0xFF,
@@ -200,6 +206,8 @@ class JmaRadarClient(
         }
     }
 }
+
+internal fun isBlankRadarTile(pixels: IntArray): Boolean = pixels.isNotEmpty() && pixels.all { it == 0 }
 
 private const val OBSERVATION_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json"
 private const val FORECAST_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json"

@@ -41,6 +41,7 @@ import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.PresetLocations
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
+import com.example.weather.data.model.hasRainRadar
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.sameForecastPlaceAs
@@ -307,7 +308,10 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 pollForegroundRadar(
                     location = location,
                     previous = uiState.value.liveRadar,
-                    observe = AppServices.radarClient::latestObservation,
+                    observe = {
+                        if (it.isInJapan()) AppServices.radarClient.latestObservation(it)
+                        else AppServices.dwdRadarClient.latestObservation(it)
+                    },
                     publish = { reading ->
                         _uiState.update {
                             if (it.radarTarget() == reading.location) it.copy(liveRadar = reading) else it
@@ -579,14 +583,14 @@ data class WeatherUiState(
     val regionalForecast: JmaRegionalReading? = null,
 ) {
     internal fun regionalForecastTarget(): WeatherLocation? =
-        radarTarget()?.takeUnless { it.isDeviceLocation() && approximate }
+        radarTarget()?.takeIf { it.isInJapan() }?.takeUnless { it.isDeviceLocation() && approximate }
 
     internal fun regionalForecastForSelected(nowMillis: Long): JmaRegionalForecast? =
         regionalForecast?.takeIf { it.location == regionalForecastTarget() && it.forecast.isFresh(nowMillis) }?.forecast
 
     /** Never show the previous GPS fix as this location's live reading. */
     internal fun radarTarget(): WeatherLocation? = selectedLocation.takeIf {
-        selectionLoaded && it.isInJapan() && (!it.isDeviceLocation() || it == verifiedLocation)
+        selectionLoaded && it.hasRainRadar() && (!it.isDeviceLocation() || it == verifiedLocation)
     }
 
     internal fun readingForSelectedLocation(): LiveRadar? =

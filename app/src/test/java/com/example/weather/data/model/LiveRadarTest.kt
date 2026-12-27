@@ -18,6 +18,10 @@ class LiveRadarTest {
         assertEquals("07:00", observation.clockText())
     }
 
+    @Test fun singleWeakPixelIsShownButNotCountedAsRaining() {
+        assertFalse(observedRadarEcho(samples(0.1), observedAt)!!.raining)
+    }
+
     @Test fun neighbouringRainIsNotReportedAtThePoint() {
         val observation = observedRadarEcho(
             samples(0.0) + RadarPixelSample(1, 1, 5.0), observedAt,

@@ -62,6 +62,7 @@ fun WeatherSnapshot.applyConsumerForecastProjection(
         runCatching { LocalDateTime.parse(minute.time).plusMinutes(15).isAfter(now) }.getOrDefault(false)
     }
     val base = copy(hourly = futureHourly, minutely15 = futureMinutely)
+        .reconcileCurrentHourWithRadar(now.atZone(forecastZoneId()).toInstant().toEpochMilli())
     val today = now.toLocalDate()
     val projectedDaily = base.daily.map { day ->
         val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
@@ -113,7 +114,8 @@ fun WeatherSnapshot.presentationForDay(
     }
     val hourlyAmounts = relevantHours.mapNotNull { PrecipitationPolicy.normalizeAmount(it.precipitationMm) }
     val hourlyAmount = hourlyAmounts.takeIf { it.isNotEmpty() }?.sum()
-    val amount = if (isToday) {
+    // A complete day of hourly amounts matches the period-start hours shown to the user.
+    val amount = if (isToday || (relevantHours.size == 24 && hourlyAmounts.size == 24)) {
         hourlyAmount
     } else {
         day.precipitationSumMm ?: hourlyAmount

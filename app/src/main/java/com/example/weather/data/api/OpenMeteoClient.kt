@@ -16,6 +16,7 @@ import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.identityKey
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.temperatureModelsFor
+import com.example.weather.data.model.toPeriodStart
 import com.example.weather.data.model.toWeatherLocation
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +180,7 @@ class OpenMeteoClient(
         if (includeMinutely15) {
             builder
                 .addQueryParameter("minutely_15", "temperature_2m,precipitation_probability,weather_code,precipitation")
-                .addQueryParameter("forecast_minutely_15", "16")
+                .addQueryParameter("forecast_minutely_15", "17")
         }
         if (modelId != null) builder.addQueryParameter("models", modelId)
 
@@ -330,8 +331,8 @@ class OpenMeteoClient(
                 time = current?.time,
                 modelTemperatureC = current?.temperature,
             ),
-            minutely15 = minutelyItems,
-            hourly = hourlyItems,
+            minutely15 = minutelyItems.toPeriodStart(),
+            hourly = hourlyItems.toPeriodStart(),
             daily = dailyItems,
             updatedAtMillis = System.currentTimeMillis(),
             timezone = timezone ?: "Asia/Tokyo",

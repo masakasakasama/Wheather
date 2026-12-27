@@ -25,6 +25,7 @@ import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
+import com.example.weather.data.model.radarProviderName
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.outlook
@@ -100,7 +101,7 @@ class WeatherNotificationCenter(
                 id = NOTIFICATION_RAIN,
                 title = "${time}ごろ雨が降り出す見込み",
                 text = "${snapshot.location.name.substringBefore(" (")} ${RadarPrecipitation(nowcastIntensity, 0L).intensityLabel()}" +
-                    "（気象庁ナウキャスト ${"%.1f".format(nowcastIntensity)}mm/h以上）",
+                    "（${snapshot.location.radarProviderName().orEmpty()}ナウキャスト ${"%.1f".format(nowcastIntensity)}mm/h以上）",
             )
             return
         }

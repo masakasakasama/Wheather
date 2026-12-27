@@ -5,7 +5,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class JmaRadarClientTest {
     private val client = JmaRadarClient(noNetworkHttpClient(), Json { ignoreUnknownKeys = true })
@@ -17,6 +19,13 @@ class JmaRadarClientTest {
         )
 
         assertNull(result)
+    }
+
+    @Test
+    fun onlyAnEntirelyTransparentBlackTileIsBlank() {
+        assertTrue(isBlankRadarTile(IntArray(16)))
+        assertFalse(isBlankRadarTile(IntArray(16).also { it[7] = 0x00FFFFFF }))
+        assertFalse(isBlankRadarTile(IntArray(0)))
     }
 
     private fun noNetworkHttpClient(): OkHttpClient = OkHttpClient.Builder()

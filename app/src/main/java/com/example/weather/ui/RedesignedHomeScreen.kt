@@ -101,13 +101,19 @@ import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
 import com.example.weather.data.api.JmaRegionalForecast
 import com.example.weather.data.api.JmaForecastZone
+import com.example.weather.data.model.CurrentCondition
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
+import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.appliesTo
-import com.example.weather.data.model.RadarEcho
+import com.example.weather.data.model.RainNow
+import com.example.weather.data.model.currentCondition
+import com.example.weather.data.model.hasRainRadar
+import com.example.weather.data.model.isSnowCode
+import com.example.weather.data.model.radarProviderName
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.forecastZoneId
@@ -179,9 +185,8 @@ fun RedesignedHomeScreen(
     val forecastTime = snapshot?.let { Instant.ofEpochMilli(nowMillis).atZone(it.forecastZoneId()).toLocalDateTime() }
     val regional = state.regionalForecastForSelected(nowMillis)
     val currentObservation = state.readingForSelectedLocation()?.freshObservation(nowMillis)
-    val wetHere = currentObservation?.takeIf { it.echo == RadarEcho.AT_POINT }
-    val currentCode = if (wetHere != null) 65 else snapshot?.current?.weatherCode
-    val live = weatherScene(currentCode)
+    val condition = snapshot?.currentCondition(nowMillis, currentObservation)
+    val live = weatherScene(condition?.weatherCode)
     val listState = rememberLazyListState()
     val swipeOffset = rememberLocationSwipeOffset()
     val shift = Modifier.locationSwipeShift(swipeOffset)
@@ -214,7 +219,7 @@ fun RedesignedHomeScreen(
                         if (regional != null) RegionalSnowHeadsUp(snapshot, regional, forecastTime)
                     }
                 }
-                item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime) } }
+                item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime, condition) } }
             }
             if (regional != null) item(key = "official_regional_forecast") {
                 Box(shift) { OfficialRegionalSection(regional, nowMillis) }
@@ -564,7 +569,7 @@ private fun SectionTitle(title: String, subtitle: String? = null, trailing: Stri
 private fun radarStatusWithoutReading(state: WeatherUiState): String = when {
     !state.selectionLoaded -> "地点を確認中"
     state.radarTarget() == null -> "現在地の確認待ち"
-    else -> "気象庁レーダーを確認中"
+    else -> "${state.selectedLocation.radarProviderName().orEmpty()}レーダーを確認中"
 }
 
 @Composable
@@ -620,7 +625,7 @@ internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
 }
 
 @Composable
-private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime) {
+private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime, condition: CurrentCondition?) {
     val hourStart = forecastTime.withMinute(0).withSecond(0).withNano(0)
     val currentHourKey = snapshot.hourly.firstOrNull { hour ->
         runCatching { LocalDateTime.parse(hour.time) == hourStart }.getOrDefault(false)
@@ -640,7 +645,22 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
         }
     SectionCard {
         val showAmount = hours.any { (it.precipitationMm ?: 0.0) > 0.0 || weatherScene(it.weatherCode).let { s -> s.hasRain || s == WeatherScene.SNOW || s == WeatherScene.SNOW_SHOWER } }
-        SectionTitle("1時間ごとの予報", subtitle = "地点モデル", trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
+        // With a radar reading, the "今" column shows what is observed instead of the forecast.
+        val observed = condition?.takeIf { it.rain != RainNow.UNKNOWN }
+        fun observedFor(hour: HourlyWeather) = observed?.takeIf { hour.time == currentHourKey }
+        fun probabilityText(hour: HourlyWeather) =
+            if (observedFor(hour) != null) "実測" else HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability)
+        fun amountText(hour: HourlyWeather): String {
+            val now = observedFor(hour) ?: return hourlyAmountLabel(hour.precipitationMm)
+            return when {
+                now.rain != RainNow.RAINING -> "雨なし"
+                isSnowCode(now.weatherCode) -> "雪あり"
+                else -> "雨あり"
+            }
+        }
+        val observedAt = observed?.observedAtMillis?.takeIf { hours.firstOrNull()?.time == currentHourKey }
+        val subtitle = observedAt?.let { "今は実測 ${radarClockText(it, snapshot)}・以降は予報" } ?: "地点モデル"
+        SectionTitle("1時間ごとの予報", subtitle = subtitle, trailing = if (showAmount) "降水確率・降水量" else "気温・降水確率", clock = true)
         if (hours.isEmpty()) {
             Text("時間予報を取得できません", Modifier.padding(horizontal = 16.dp), color = RedesignMuted)
             return@SectionCard
@@ -649,14 +669,14 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
             val density = LocalDensity.current
             val measurer = rememberTextMeasurer()
-            val minimum = remember(hours, density, showAmount) {
+            val minimum = remember(hours, density, showAmount, observed, currentHourKey) {
                 // Fit the longest real label at the current font scale instead of reserving a wide fixed column.
                 val width = hours.maxOf { hour ->
                     val labels = buildList {
                         add(hourLabel(hour.time) to 12.sp)
-                        add(HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability) to 12.sp)
+                        add(probabilityText(hour) to 12.sp)
                         add(HomePresentation.temperatureLabel(hour.temperatureC) to 13.sp)
-                        if (showAmount) add(hourlyAmountLabel(hour.precipitationMm) to 11.sp)
+                        if (showAmount) add(amountText(hour) to 11.sp)
                     }
                     labels.maxOf { (label, font) ->
                         measurer.measure(label, TextStyle(fontSize = font, fontWeight = FontWeight.SemiBold)).size.width
@@ -694,7 +714,8 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
                                 fontSize = 12.sp,
                                 fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Normal,
                             )
-                            ForecastIcon(hour.weatherCode, Modifier.size(28.dp),
+                            val current = observedFor(hour)
+                            ForecastIcon(if (current != null) current.weatherCode else hour.weatherCode, Modifier.size(28.dp),
                                 nightAt(local.toLocalTime(), day?.sunrise, day?.sunset))
                         }
                     }
@@ -706,7 +727,7 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
                 Row {
                     hours.forEach { hour ->
                         Text(
-                            HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability),
+                            probabilityText(hour),
                             Modifier.width(cell), color = RedesignBlue, fontSize = 12.sp,
                             fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                         )
@@ -717,9 +738,11 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
                     Row {
                         hours.forEach { hour ->
                             val amount = hour.precipitationMm
+                            val current = observedFor(hour)
+                            val wet = if (current != null) current.rain == RainNow.RAINING else amount != null && amount > 0.0
                             Text(
-                                hourlyAmountLabel(amount), Modifier.width(cell),
-                                color = if (amount != null && amount > 0.0) Color(0xFF88DDFF) else RedesignMuted,
+                                amountText(hour), Modifier.width(cell),
+                                color = if (wet) Color(0xFF88DDFF) else RedesignMuted,
                                 fontSize = 11.sp, fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center, maxLines = 1,
                             )
@@ -1061,13 +1084,20 @@ private fun SourcesSection(snapshot: WeatherSnapshot, state: WeatherUiState, now
     SectionCard(Modifier) {
         SectionTitle("データについて")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (snapshot.location.isInJapan()) {
+            if (snapshot.location.hasRainRadar()) {
                 val reading = state.readingForSelectedLocation()
                 SourceRow("雨雲レーダー実況", reading?.statusText(nowMillis) ?: radarStatusWithoutReading(state))
                 SourceRow(
                     "1時間以内の雨",
-                    if (snapshot.freshRadarNowcast() != null) "気象庁 高解像度降水ナウキャスト（5分ごと）" else "ナウキャスト取得失敗・予報モデルで判断",
+                    when {
+                        snapshot.freshRadarNowcast() == null -> "ナウキャスト取得失敗・予報モデルで判断"
+                        snapshot.location.isInJapan() -> "気象庁 高解像度降水ナウキャスト（5分ごと）"
+                        else -> "ドイツ気象局 レーダー予測（5分ごと）"
+                    },
                 )
+                if (!snapshot.location.isInJapan()) SourceRow("雨の実測", "ドイツ気象局（DWD）/ Bright Sky")
+            } else {
+                SourceRow("雨の実測", "この地域はレーダー対象外・予報モデルで判断")
             }
             SourceRow("現在の気温", temperatureSourceDetail(snapshot))
             SourceRow("予報", snapshot.forecastSource)

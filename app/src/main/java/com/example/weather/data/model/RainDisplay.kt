@@ -18,21 +18,19 @@ data class RainDisplay(
 
 const val RadarLookAheadHours = 3L
 
-/** Below this a single radar pixel is often an echo nobody feels on the ground. */
-private const val ObservedRainMmPerHour = 1.0
-
 fun WeatherSnapshot.rainDisplay(
     nowMillis: Long = System.currentTimeMillis(),
     now: LocalDateTime = Instant.ofEpochMilli(nowMillis).atZone(forecastZoneId()).toLocalDateTime(),
     /** Latest 5-minute reading; newer than the radar value stored with the forecast. */
     observation: RadarObservation? = null,
 ): RainDisplay {
-    val observedRain = observation?.takeIf { it.isFresh(nowMillis) && it.echo == RadarEcho.AT_POINT }
-        ?.pointIntensity?.let { it >= ObservedRainMmPerHour } == true
-    val radarRaining = freshRadarPrecipitation(nowMillis)?.isRaining() == true
+    val condition = currentCondition(nowMillis, observation)
+    val radarRaining = condition.rain == RainNow.RAINING
     val nowcastRain = freshRadarNowcast(nowMillis)?.outlook(nowMillis)?.firstRain != null
-    val next = nextExpectedPrecipitation(maxHours = 24, now = now, nowMillis = nowMillis)
-    val rainingNow = radarRaining || observedRain || next?.isCurrent == true
+    val expected = nextExpectedPrecipitation(maxHours = 24, now = now, nowMillis = nowMillis)
+    // A dry observation overrules a "raining now" from the model or an older reading.
+    val next = expected?.takeUnless { condition.rain == RainNow.DRY && it.isCurrent }
+    val rainingNow = radarRaining || (condition.rain == RainNow.UNKNOWN && next?.isCurrent == true)
     val rainSoon = next != null && runCatching {
         !LocalDateTime.parse(next.time).isAfter(now.plusHours(RadarLookAheadHours))
     }.getOrDefault(false)

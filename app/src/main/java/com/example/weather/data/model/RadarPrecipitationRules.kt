@@ -105,7 +105,7 @@ fun WeatherSnapshot.freshRadarPrecipitation(
     }
 }
 
-private fun Int?.isWetConditionCode(): Boolean = when (this) {
+internal fun Int?.isWetConditionCode(): Boolean = when (this) {
     51, 53, 55, 56, 57,
     61, 63, 65, 66, 67,
     71, 73, 75, 77, 80, 81, 82, 85, 86,
@@ -114,7 +114,7 @@ private fun Int?.isWetConditionCode(): Boolean = when (this) {
     else -> false
 }
 
-private fun WeatherSnapshot.dryCurrentFallbackCode(): Int? {
+internal fun WeatherSnapshot.dryCurrentFallbackCode(): Int? {
     val currentHourPrefix = current.time?.take(13)
     val sameHourCode = currentHourPrefix
         ?.let { prefix -> hourly.firstOrNull { it.time.take(13) == prefix } }
@@ -124,35 +124,30 @@ private fun WeatherSnapshot.dryCurrentFallbackCode(): Int? {
 
 fun WeatherSnapshot.effectiveCurrentWeatherCode(
     nowMillis: Long = System.currentTimeMillis(),
-): Int? {
-    val radar = freshRadarPrecipitation(nowMillis)
-    return when {
-        radar?.isRaining() == true -> 65
-        radar != null && current.weatherCode.isWetConditionCode() -> dryCurrentFallbackCode()
-        else -> current.weatherCode
-    }
-}
+): Int? = currentCondition(nowMillis).weatherCode
 
 fun WeatherSnapshot.effectiveCurrentWeatherLabel(
     nowMillis: Long = System.currentTimeMillis(),
 ): String {
     val radar = freshRadarPrecipitation(nowMillis)
+    val code = effectiveCurrentWeatherCode(nowMillis)
     return radar
-        ?.takeIf { it.isRaining() }
+        ?.takeIf { it.isRaining() && !isSnowOrThunderCode(code) }
         ?.intensityLabel()
-        ?: weatherLabel(effectiveCurrentWeatherCode(nowMillis))
+        ?: weatherLabel(code)
 }
 
 fun WeatherSnapshot.radarObservationStatus(
     nowMillis: Long = System.currentTimeMillis(),
 ): String {
     val radar = freshRadarPrecipitation(nowMillis)
+    val provider = location.radarProviderName().orEmpty()
     return when {
         radar?.isRaining() == true ->
-            "現在降雨: 気象庁レーダー ${radar.intensityLabel()} ${radar.intensityLowerBoundMmPerHour.toCompactRadarNumber()}mm/h以上"
-        radar != null -> "現在降雨: 気象庁レーダー 降雨なし"
+            "現在降雨: ${provider}レーダー ${radar.intensityLabel()} ${radar.intensityLowerBoundMmPerHour.toCompactRadarNumber()}mm/h以上"
+        radar != null -> "現在降雨: ${provider}レーダー 降雨なし"
         radarPrecipitation != null -> "現在降雨: レーダー観測が古い・モデル予報を表示"
-        location.isInJapan() -> "現在降雨: レーダー取得失敗・モデル予報を表示"
+        location.hasRainRadar() -> "現在降雨: レーダー取得失敗・モデル予報を表示"
         else -> "現在降雨: レーダー対象外・モデル予報を表示"
     }
 }
