@@ -1,11 +1,8 @@
 package com.example.weather.ui
 
-import androidx.compose.runtime.Composable
 import com.example.weather.data.model.ExpectedPrecipitation
 import com.example.weather.data.model.HourlyWeather
-import com.example.weather.data.model.NotificationSettings
 import com.example.weather.data.model.TokyoZone
-import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.intensityLabel
@@ -20,37 +17,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-
-@Composable
-internal fun HomeScreen(
-    state: WeatherUiState,
-    appVersionName: String,
-    onRefresh: () -> Unit,
-    onUseDeviceLocation: () -> Unit,
-    onSelectLocation: (WeatherLocation) -> Unit,
-    onSearchLocations: (String) -> Unit,
-    onMoveLocation: (WeatherLocation, Int) -> Unit,
-    onDeleteLocation: (WeatherLocation) -> Unit,
-    onUpdateNotificationSettings: (NotificationSettings) -> Unit,
-    onCheckUpdate: () -> Unit,
-    onDismissUpdateCheckMessage: () -> Unit,
-    onDismissError: () -> Unit,
-) {
-    RedesignedHomeScreen(
-        state = state,
-        appVersionName = appVersionName,
-        onRefresh = onRefresh,
-        onUseDeviceLocation = onUseDeviceLocation,
-        onSelectLocation = onSelectLocation,
-        onSearchLocations = onSearchLocations,
-        onMoveLocation = onMoveLocation,
-        onDeleteLocation = onDeleteLocation,
-        onUpdateNotificationSettings = onUpdateNotificationSettings,
-        onCheckUpdate = onCheckUpdate,
-        onDismissUpdateCheckMessage = onDismissUpdateCheckMessage,
-        onDismissError = onDismissError,
-    )
-}
 
 fun List<HourlyWeather>.nextHours(count: Int, timezone: String = "Asia/Tokyo"): List<HourlyWeather> {
     val zone = zoneOrTokyo(timezone)

@@ -129,6 +129,7 @@ import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.showsRainRadar
 import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherLabel
+import com.example.weather.ui.home.HomeActions
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -149,20 +150,7 @@ private val RedesignTrack = Color(0xFF223042)
 private val RedesignDivider = Color(0x20FFFFFF)
 
 @Composable
-internal fun RedesignedHomeScreen(
-    state: WeatherUiState,
-    appVersionName: String,
-    onRefresh: () -> Unit,
-    onUseDeviceLocation: () -> Unit,
-    onSelectLocation: (WeatherLocation) -> Unit,
-    onSearchLocations: (String) -> Unit,
-    onMoveLocation: (WeatherLocation, Int) -> Unit,
-    onDeleteLocation: (WeatherLocation) -> Unit,
-    onUpdateNotificationSettings: (NotificationSettings) -> Unit,
-    onCheckUpdate: () -> Unit,
-    onDismissUpdateCheckMessage: () -> Unit,
-    onDismissError: () -> Unit,
-) {
+internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: HomeActions) {
     var showLocations by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var selectedDay by remember(state.selectedLocation) { mutableStateOf<DailyWeather?>(null) }
@@ -198,18 +186,16 @@ internal fun RedesignedHomeScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .locationSwipe(swipeOffset, state.savedLocations, state.selectedLocation, onSelectLocation)
+                .locationSwipe(swipeOffset, state.savedLocations, state.selectedLocation, actions.onSelectLocation)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp + navigationBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                RedesignHeader(
+                HomeHeader(
                     state = state,
                     name = placeName,
-                    onRefresh = onRefresh,
-                    onUseDeviceLocation = onUseDeviceLocation,
-                    onSelectLocation = onSelectLocation,
+                    actions = actions,
                     onLocations = { showLocations = true },
                     onSettings = { showSettings = true },
                 )
@@ -233,7 +219,7 @@ internal fun RedesignedHomeScreen(
                     Snackbar(
                         containerColor = Color(0xFF3A1E22),
                         contentColor = RedesignText,
-                        action = { TextButton(onClick = onDismissError) { Text("閉じる") } },
+                        action = { TextButton(onClick = actions.onDismissError) { Text("閉じる") } },
                     ) { Text(message) }
                 }
             }
@@ -247,7 +233,7 @@ internal fun RedesignedHomeScreen(
                                 Spacer(Modifier.height(14.dp))
                                 Text(if (state.isLocating) "現在地を確認しています" else "天気を取得しています", color = RedesignMuted)
                             } else {
-                                TextButton(onClick = onRefresh) { Text("再試行") }
+                                TextButton(onClick = actions.onRefresh) { Text("再試行") }
                             }
                         }
                     }
@@ -287,38 +273,38 @@ internal fun RedesignedHomeScreen(
     }
 
     if (showLocations) {
-        RedesignLocationDialog(
+        LocationDialog(
             state = state,
             onDismiss = { showLocations = false },
-            onSearchLocations = onSearchLocations,
+            onSearchLocations = actions.onSearchLocations,
             onSelectLocation = {
-                onSelectLocation(it)
+                actions.onSelectLocation(it)
                 showLocations = false
             },
-            onMoveLocation = onMoveLocation,
-            onDeleteLocation = onDeleteLocation,
+            onMoveLocation = actions.onMoveLocation,
+            onDeleteLocation = actions.onDeleteLocation,
             onUseDeviceLocation = {
-                onUseDeviceLocation()
+                actions.onUseDeviceLocation()
                 showLocations = false
             },
         )
     }
 
     if (showSettings) {
-        RedesignSettingsDialog(
+        SettingsDialog(
             settings = state.notificationSettings,
             appVersionName = appVersionName,
             isCheckingUpdate = state.isCheckingUpdate,
             updateCheckMessage = state.updateCheckMessage,
-            onCheckUpdate = onCheckUpdate,
+            onCheckUpdate = actions.onCheckUpdate,
             onDismiss = {
                 showSettings = false
-                onDismissUpdateCheckMessage()
+                actions.onDismissUpdateCheckMessage()
             },
             onSave = {
-                onUpdateNotificationSettings(it)
+                actions.onUpdateNotificationSettings(it)
                 showSettings = false
-                onDismissUpdateCheckMessage()
+                actions.onDismissUpdateCheckMessage()
             },
         )
     }
@@ -394,21 +380,19 @@ private fun GermanyClock() {
 }
 
 @Composable
-private fun RedesignHeader(
+private fun HomeHeader(
     state: WeatherUiState,
     name: String,
-    onRefresh: () -> Unit,
-    onUseDeviceLocation: () -> Unit,
-    onSelectLocation: (WeatherLocation) -> Unit,
+    actions: HomeActions,
     onLocations: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val location = state.selectedLocation
     val unverified = location.isDeviceLocation() && location != state.verifiedLocation
-    val actions: @Composable () -> Unit = {
+    val headerButtons: @Composable () -> Unit = {
         Row {
-            HeaderButton(onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え", Modifier.size(22.dp)) }
-            HeaderButton(onRefresh, enabled = !state.isRefreshing) {
+            HeaderButton(actions.onUseDeviceLocation) { Icon(Icons.Outlined.MyLocation, "現在地に切り替え", Modifier.size(22.dp)) }
+            HeaderButton(actions.onRefresh, enabled = !state.isRefreshing) {
                 if (state.isRefreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = RedesignBlue)
                 else Icon(Icons.Outlined.Refresh, "更新", Modifier.size(20.dp))
             }
@@ -452,9 +436,9 @@ private fun RedesignHeader(
                             color = RedesignMuted, fontSize = 12.sp,
                         )
                     }
-                    if (!stacked) actions()
+                    if (!stacked) headerButtons()
                 }
-                if (stacked) Box(Modifier.align(Alignment.End)) { actions() }
+                if (stacked) Box(Modifier.align(Alignment.End)) { headerButtons() }
             }
         }
         val tabs = rememberLazyListState()
@@ -466,7 +450,7 @@ private fun RedesignHeader(
             items(state.savedLocations) { place ->
                 val selected = place.sameSavedPlaceAs(location)
                 Box(
-                    Modifier.selectable(selected, role = Role.Tab) { onSelectLocation(place) }
+                    Modifier.selectable(selected, role = Role.Tab) { actions.onSelectLocation(place) }
                         .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1122,7 +1106,7 @@ private fun SourceRow(title: String, detail: String) {
 }
 
 @Composable
-private fun RedesignLocationDialog(
+private fun LocationDialog(
     state: WeatherUiState,
     onDismiss: () -> Unit,
     onSearchLocations: (String) -> Unit,
@@ -1197,7 +1181,7 @@ private fun RedesignLocationDialog(
 }
 
 @Composable
-private fun RedesignSettingsDialog(
+private fun SettingsDialog(
     settings: NotificationSettings,
     appVersionName: String,
     isCheckingUpdate: Boolean,

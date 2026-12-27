@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weather.BuildConfig
 import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.ui.home.HomeActions
 
 /** The whole app below the theme: state, permission prompts, the home screen and its dialogs. */
 @Composable
@@ -51,12 +52,28 @@ internal fun WeatherApp() {
         }
     }
 
-    val useDevice: () -> Unit = {
-        if (viewModel.needsPermissionPrompt()) {
-            permissionLauncher.launch(locationPermissions())
-        } else {
-            viewModel.refreshUsingDeviceLocation()
+    val actions = remember(viewModel, permissionLauncher) {
+        val useDevice: () -> Unit = {
+            if (viewModel.needsPermissionPrompt()) {
+                permissionLauncher.launch(locationPermissions())
+            } else {
+                viewModel.refreshUsingDeviceLocation()
+            }
         }
+        HomeActions(
+            onRefresh = viewModel::refreshSelected,
+            onUseDeviceLocation = useDevice,
+            onSelectLocation = { location ->
+                if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
+            },
+            onSearchLocations = viewModel::searchLocations,
+            onMoveLocation = viewModel::moveLocation,
+            onDeleteLocation = viewModel::deleteLocation,
+            onUpdateNotificationSettings = viewModel::updateNotificationSettings,
+            onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
+            onDismissUpdateCheckMessage = viewModel::dismissUpdateCheckMessage,
+            onDismissError = viewModel::dismissError,
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -74,22 +91,7 @@ internal fun WeatherApp() {
             .background(MaterialTheme.colorScheme.background),
         color = MaterialTheme.colorScheme.background,
     ) {
-        HomeScreen(
-            state = state,
-            appVersionName = BuildConfig.VERSION_NAME,
-            onRefresh = viewModel::refreshSelected,
-            onUseDeviceLocation = useDevice,
-            onSelectLocation = { location ->
-                if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
-            },
-            onSearchLocations = viewModel::searchLocations,
-            onMoveLocation = viewModel::moveLocation,
-            onDeleteLocation = viewModel::deleteLocation,
-            onUpdateNotificationSettings = viewModel::updateNotificationSettings,
-            onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
-            onDismissUpdateCheckMessage = viewModel::dismissUpdateCheckMessage,
-            onDismissError = viewModel::dismissError,
-        )
+        HomeScreen(state = state, appVersionName = BuildConfig.VERSION_NAME, actions = actions)
     }
 
     state.updateInfo?.let { updateInfo ->
