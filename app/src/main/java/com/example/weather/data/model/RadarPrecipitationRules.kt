@@ -136,21 +136,3 @@ fun WeatherSnapshot.effectiveCurrentWeatherLabel(
         ?.intensityLabel()
         ?: weatherLabel(code)
 }
-
-fun WeatherSnapshot.radarObservationStatus(
-    nowMillis: Long = System.currentTimeMillis(),
-): String {
-    val radar = freshRadarPrecipitation(nowMillis)
-    val provider = location.radarProviderName().orEmpty()
-    return when {
-        radar?.isRaining() == true ->
-            "現在降雨: ${provider}レーダー ${radar.intensityLabel()} ${radar.intensityLowerBoundMmPerHour.toCompactRadarNumber()}mm/h以上"
-        radar != null -> "現在降雨: ${provider}レーダー 降雨なし"
-        radarPrecipitation != null -> "現在降雨: レーダー観測が古い・モデル予報を表示"
-        location.hasRainRadar() -> "現在降雨: レーダー取得失敗・モデル予報を表示"
-        else -> "現在降雨: レーダー対象外・モデル予報を表示"
-    }
-}
-
-private fun Double.toCompactRadarNumber(): String =
-    if (this % 1.0 == 0.0) toInt().toString() else toString()

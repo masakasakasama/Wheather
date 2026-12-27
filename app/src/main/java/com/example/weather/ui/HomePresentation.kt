@@ -4,7 +4,6 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /**
@@ -28,16 +27,6 @@ internal object HomePresentation {
     fun rangeFraction(value: Double, min: Double, max: Double): Float {
         if (max - min < 0.01) return 0.5f
         return ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
-    }
-
-    /**
-     * Bar height for a nowcast step on a log scale (0.1 → small, 80 mm/h → full), so a
-     * drizzle is visible without a downpour flattening everything else.
-     */
-    fun nowcastBarFraction(intensityMmPerHour: Double?): Float {
-        if (intensityMmPerHour == null || intensityMmPerHour < 0.1) return 0f
-        val fraction = (ln(intensityMmPerHour / 0.1) / ln(80.0 / 0.1)).toFloat()
-        return (0.15f + 0.85f * fraction).coerceIn(0.15f, 1f)
     }
 
     /** "--" when missing, blank below 10% to keep the strip readable, otherwise "40%". */

@@ -122,7 +122,7 @@ import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.sameSavedPlaceAs
-import com.example.weather.data.model.rainDisplay
+import com.example.weather.data.model.showsRainRadar
 import com.example.weather.data.model.shortName
 import com.example.weather.data.model.weatherLabel
 import kotlinx.coroutines.delay
@@ -141,7 +141,6 @@ private val RedesignSoftBlue = Color(0xFF17283B)
 private val RedesignRed = Color(0xFFFF7D70)
 private val RedesignWarm = Color(0xFFFFD1AF)
 private val RedesignLow = Color(0xFFACD9FF)
-private val RedesignGray = Color(0xFFB4C2D0)
 private val RedesignTrack = Color(0xFF223042)
 private val RedesignDivider = Color(0x20FFFFFF)
 
@@ -273,7 +272,7 @@ fun RedesignedHomeScreen(
                     }
 
                 // The map only earns its space when it is raining or rain is due within 3 hours.
-                if (snapshot.rainDisplay(nowMillis, observation = currentObservation).showRadar) item(key = "rain_radar") {
+                if (snapshot.showsRainRadar(nowMillis, observation = currentObservation)) item(key = "rain_radar") {
                     Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
                 }
                 item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }

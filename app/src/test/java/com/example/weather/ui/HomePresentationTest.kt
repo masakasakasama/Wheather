@@ -4,7 +4,6 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class HomePresentationTest {
     @Test
@@ -27,19 +26,6 @@ class HomePresentationTest {
         assertEquals(0.5f, HomePresentation.rangeFraction(7.0, 2.0, 12.0))
         assertEquals(1f, HomePresentation.rangeFraction(20.0, 2.0, 12.0))
         assertEquals(0.5f, HomePresentation.rangeFraction(5.0, 5.0, 5.0))
-    }
-
-    @Test
-    fun nowcastBarsShowDrizzleAndScaleLogarithmically() {
-        assertEquals(0f, HomePresentation.nowcastBarFraction(null))
-        assertEquals(0f, HomePresentation.nowcastBarFraction(0.0))
-        val drizzle = HomePresentation.nowcastBarFraction(0.1)
-        val moderate = HomePresentation.nowcastBarFraction(5.0)
-        val extreme = HomePresentation.nowcastBarFraction(80.0)
-        assertTrue(drizzle > 0f)
-        assertTrue(moderate > drizzle)
-        assertTrue(extreme > 0.999f)
-        assertTrue(HomePresentation.nowcastBarFraction(200.0) > 0.999f)
     }
 
     @Test

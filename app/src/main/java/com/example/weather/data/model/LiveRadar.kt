@@ -24,12 +24,6 @@ data class RadarObservation(
 
     fun clockText(zone: ZoneId = TokyoClockZone): String =
         observationClock.withZone(zone).format(Instant.ofEpochMilli(observedAtMillis))
-
-    fun title(): String = when (echo) {
-        RadarEcho.AT_POINT -> RadarPrecipitation(pointIntensity ?: 0.0, observedAtMillis).intensityLabel()
-        RadarEcho.NEARBY -> "近くに雨雲"
-        RadarEcho.NOT_DETECTED -> "レーダーに雨雲の反応なし"
-    }
 }
 
 data class LiveRadar(
@@ -37,9 +31,6 @@ data class LiveRadar(
     val observation: RadarObservation? = null,
     val failed: Boolean = false,
 ) {
-    fun freshObservation(nowMillis: Long): RadarObservation? =
-        observation?.takeIf { it.isFresh(nowMillis) }
-
     fun statusText(nowMillis: Long): String {
         val observed = observation
         val provider = location.radarProviderName().orEmpty()

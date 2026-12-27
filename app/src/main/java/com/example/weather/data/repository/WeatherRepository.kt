@@ -68,8 +68,6 @@ class WeatherRepository(
     internal suspend fun umbrellaForecast(location: WeatherLocation): WeatherSnapshot =
         openMeteoClient.fetchForecast(location).enforcePrecipitationConsistency()
 
-    suspend fun cachedWeatherOnce(): WeatherSnapshot? = cache.readSnapshotOnce()
-
     private suspend fun fetch(location: WeatherLocation): TemperatureConsensusResult = coroutineScope {
         val useJmaServices = location.isInJapan()
         val forecast = async { openMeteoClient.fetchForecast(location) }

@@ -7,73 +7,68 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RainDisplayTest {
+class RainRadarVisibilityTest {
     private val now = LocalDateTime.parse("2026-12-09T23:05")
     private val nowMillis = now.atZone(ZoneId.of("Asia/Tokyo")).toInstant().toEpochMilli()
 
     @Test
-    fun noRainHidesPanelAndRadar() {
-        val display = snapshot(
+    fun noRainHidesRadar() {
+        val shown = snapshot(
             radar = RadarPrecipitation(0.0, nowMillis - 60_000),
             hourly = listOf(hour("2026-12-10T01:00", 20, 0.0)),
-        ).rainDisplay(nowMillis, now)
+        ).showsRainRadar(nowMillis, now)
 
-        assertFalse(display.showPanel)
-        assertFalse(display.showRadar)
-        assertFalse(display.showNowcastStrip)
+        assertFalse(shown)
     }
 
     @Test
-    fun rainLaterTodayShowsPanelButNotRadar() {
-        val display = snapshot(
+    fun rainLaterTodayDoesNotShowRadar() {
+        val later = snapshot(
             radar = RadarPrecipitation(0.0, nowMillis - 60_000),
             hourly = listOf(hour("2026-12-10T06:00", 76, 0.2)),
-        ).rainDisplay(nowMillis, now)
+        )
 
-        assertTrue(display.showPanel)
-        assertFalse(display.showNow)
-        assertFalse(display.showRadar)
-        assertEquals("2026-12-10T06:00", display.nextRain?.time)
+        assertFalse(later.showsRainRadar(nowMillis, now))
+        assertEquals(
+            "2026-12-10T06:00",
+            later.nextExpectedPrecipitation(maxHours = 24, now = now, nowMillis = nowMillis)?.time,
+        )
     }
 
     @Test
     fun rainWithinThreeHoursShowsRadar() {
-        val display = snapshot(
+        val shown = snapshot(
             radar = RadarPrecipitation(0.0, nowMillis - 60_000),
             hourly = listOf(hour("2026-12-10T01:00", 60, 0.5)),
-        ).rainDisplay(nowMillis, now)
+        ).showsRainRadar(nowMillis, now)
 
-        assertTrue(display.showPanel)
-        assertTrue(display.showRadar)
+        assertTrue(shown)
     }
 
     @Test
-    fun rainingNowShowsEverything() {
-        val display = snapshot(
+    fun rainingNowShowsRadar() {
+        val shown = snapshot(
             radar = RadarPrecipitation(5.0, nowMillis - 60_000),
             hourly = emptyList(),
-        ).rainDisplay(nowMillis, now)
+        ).showsRainRadar(nowMillis, now)
 
-        assertTrue(display.showPanel)
-        assertTrue(display.showNow)
-        assertTrue(display.showNowcastStrip)
-        assertTrue(display.showRadar)
+        assertTrue(shown)
     }
 
     @Test
     fun missingRadarOnADryDayHidesTheMap() {
-        val display = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 0, 0.0)))
-            .rainDisplay(nowMillis, now, observation = null)
+        val shown = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 0, 0.0)))
+            .showsRainRadar(nowMillis, now, observation = null)
 
-        assertFalse(display.showRadar)
+        assertFalse(shown)
     }
 
     @Test
     fun liveReadingShowsTheMapBeforeTheForecastCatchesUp() {
         val dry = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 0, 0.0)))
-        fun shown(echo: RadarEcho, intensity: Double?, ageMillis: Long = 60_000) = dry.rainDisplay(
+        fun shown(echo: RadarEcho, intensity: Double?, ageMillis: Long = 60_000) = dry.showsRainRadar(
             nowMillis, now, RadarObservation(nowMillis - ageMillis, echo, intensity),
-        ).showRadar
+        )
 
         assertTrue(shown(RadarEcho.AT_POINT, 1.0))
         assertFalse(shown(RadarEcho.AT_POINT, 0.1))
@@ -84,12 +79,11 @@ class RainDisplayTest {
 
     @Test
     fun overseasNeverShowsJmaRadar() {
-        val display = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 80, 1.0)))
+        val shown = snapshot(radar = null, hourly = listOf(hour("2026-12-10T00:00", 80, 1.0)))
             .copy(location = WeatherLocation("シドニー", -33.87, 151.21, "AU"))
-            .rainDisplay(nowMillis, now)
+            .showsRainRadar(nowMillis, now)
 
-        assertTrue(display.showPanel)
-        assertFalse(display.showRadar)
+        assertFalse(shown)
     }
 
     private fun snapshot(radar: RadarPrecipitation?, hourly: List<HourlyWeather>) = WeatherSnapshot(

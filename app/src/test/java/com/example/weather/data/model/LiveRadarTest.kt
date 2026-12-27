@@ -14,7 +14,7 @@ class LiveRadarTest {
     @Test fun isolatedWeakEchoAtThePointIsNotDiscardedAsDry() {
         val observation = observedRadarEcho(samples(0.1), observedAt)!!
         assertEquals(RadarEcho.AT_POINT, observation.echo)
-        assertEquals("ごく弱い雨", observation.title())
+        assertEquals("ごく弱い雨", RadarPrecipitation(observation.pointIntensity!!, observedAt).intensityLabel())
         assertEquals("07:00", observation.clockText())
     }
 
@@ -39,9 +39,9 @@ class LiveRadarTest {
         val wet = observedRadarEcho(samples(0.1), observedAt)!!
         val current = LiveRadar(location).updated(wet, observedAt + 120_000)
         val failed = current.updated(null, observedAt + 420_000)
-        assertEquals(wet, failed.freshObservation(observedAt + 420_000))
+        assertEquals(wet, failed.observation?.takeIf { it.isFresh(observedAt + 420_000) })
         assertTrue(failed.statusText(observedAt + 420_000).contains("更新できません"))
-        assertNull(failed.freshObservation(observedAt + 600_001))
+        assertNull(failed.observation?.takeIf { it.isFresh(observedAt + 600_001) })
         assertTrue(failed.statusText(observedAt + 600_001).contains("前回 07:00"))
         assertFalse(wet.isFresh(observedAt - 1))
         assertEquals(current.observation, current.updated(wet.copy(observedAtMillis = observedAt - 60_000), observedAt + 120_000).observation)
