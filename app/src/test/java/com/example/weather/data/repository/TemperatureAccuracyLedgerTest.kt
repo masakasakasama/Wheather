@@ -21,7 +21,9 @@ class TemperatureAccuracyLedgerTest {
         ModelTemperatureSkill("station", modelId, "0-24h", samples, lastEvaluatedAtMillis = lastEvaluated)
 
     private fun pending(validTimeMillis: Long, modelId: String = "model") =
-        PendingTemperaturePrediction("station", modelId, validTimeMillis, validTimeMillis - 2 * HOUR_MILLIS, "0-24h", 20.0)
+        PendingTemperaturePrediction(
+            "station", modelId, validTimeMillis, validTimeMillis - 2 * HOUR_MILLIS, "0-24h", 20.0,
+        )
 
     @Test
     fun aSkillIsTrustedOnlyFromThreeSamples() {
