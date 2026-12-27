@@ -46,6 +46,10 @@ class WidgetLocationTest {
         hourly = emptyList(), daily = emptyList(), updatedAtMillis = time,
     )
 
+    private suspend fun saveSnapshot(snapshot: WeatherSnapshot) {
+        preferences.edit { it[stringPreferencesKey("weather_snapshot")] = Json.encodeToString(snapshot) }
+    }
+
     private suspend fun setup() {
         cache.saveLocations(places)
         assertTrue(widgets.configure(mapOf(10 to BASE, 11 to CURRENT, 12 to BASE), base.identityKey()))
@@ -53,7 +57,7 @@ class WidgetLocationTest {
 
     @Test fun upgradeNeverShowsAPinnedAppTabAsCurrent() = runBlocking {
         cache.saveLocation(other)
-        cache.saveSnapshot(reading(other))
+        saveSnapshot(reading(other))
         assertNull(widgets.settings().base)
         assertEquals(CURRENT, widgets.settings().mode(1))
         assertNull(widgets.state(1).first().snapshot)
@@ -90,7 +94,7 @@ class WidgetLocationTest {
     @Test fun workerDoesNotChangeAppTabSnapshotOrOtherLane() = runBlocking {
         setup()
         cache.saveLocation(other)
-        cache.saveSnapshot(reading(other))
+        saveSnapshot(reading(other))
         val current = widgets.begin(CURRENT)!!
         val home = widgets.begin(BASE)!!
         widgets.finish(home, base, reading(base, 21.0))
@@ -100,7 +104,7 @@ class WidgetLocationTest {
         assertEquals("拠点・京都", widgets.state(10).first().placeLabel())
         assertEquals(21.0, widgets.state(12).first().snapshot?.current?.temperatureC)
         assertEquals(other, cache.readLocationOnce())
-        assertEquals(other, cache.readSnapshotOnce()?.location)
+        assertEquals(other, cache.snapshot.first()?.location)
     }
 
     @Test fun sharedBaseFollowsExplicitChangeNotReorderingAndRejectsLateResult() = runBlocking {
@@ -180,7 +184,7 @@ class WidgetLocationTest {
 
     @Test fun upgradeResolvesLegacyReadingWithoutClaimingAFixOrChangingItsTime() = runBlocking {
         cache.saveLocation(other)
-        cache.saveSnapshot(reading(other))
+        saveSnapshot(reading(other))
         preferences.edit { it[stringPreferencesKey("widget_last_device")] = Json.encodeToString(reading(gps)) }
         assertTrue(widgets.resolveCurrentName { assertEquals(gps, it); "台東区" })
         val state = widgets.state(1).first()
@@ -188,7 +192,7 @@ class WidgetLocationTest {
         assertTrue(state.previous)
         assertEquals(now, state.snapshot?.updatedAtMillis)
         assertEquals(other, cache.readLocationOnce())
-        assertEquals(other, cache.readSnapshotOnce()?.location)
+        assertEquals(other, cache.snapshot.first()?.location)
     }
 
     @Test fun bothSizesAndNewIdsRestoreTheNameOnFirstReadWithoutChangingModes() = runBlocking {

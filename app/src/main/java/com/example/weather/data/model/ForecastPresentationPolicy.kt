@@ -21,27 +21,6 @@ data class DayForecastPresentation(
     val hasBriefPrecipitation: Boolean,
 )
 
-private enum class ConditionFamily {
-    CLEAR,
-    PARTLY_CLOUDY,
-    CLOUDY,
-    FOG,
-    DRIZZLE,
-    RAIN,
-    SNOW,
-    SHOWERS,
-    THUNDERSTORM,
-    UNKNOWN,
-}
-
-private val WetFamilies = setOf(
-    ConditionFamily.DRIZZLE,
-    ConditionFamily.RAIN,
-    ConditionFamily.SNOW,
-    ConditionFamily.SHOWERS,
-    ConditionFamily.THUNDERSTORM,
-)
-
 /**
  * Converts a raw forecast snapshot into the view that a normal consumer weather app
  * needs at this moment. Past hourly/minutely periods are removed, today's daily card
@@ -54,12 +33,12 @@ private val WetFamilies = setOf(
 fun WeatherSnapshot.applyConsumerForecastProjection(
     now: LocalDateTime = LocalDateTime.now(forecastZoneId()),
 ): WeatherSnapshot {
-    val currentHour = now.withMinute(0).withSecond(0).withNano(0)
+    val currentHour = now.startOfHour()
     val futureHourly = hourly.filter { hour ->
-        runCatching { !LocalDateTime.parse(hour.time).isBefore(currentHour) }.getOrDefault(false)
+        parseForecastTime(hour.time)?.let { !it.isBefore(currentHour) } == true
     }
     val futureMinutely = minutely15.filter { minute ->
-        runCatching { LocalDateTime.parse(minute.time).plusMinutes(15).isAfter(now) }.getOrDefault(false)
+        parseForecastTime(minute.time)?.plusMinutes(15)?.isAfter(now) == true
     }
     val base = copy(hourly = futureHourly, minutely15 = futureMinutely)
         .reconcileCurrentHourWithRadar(now.atZone(forecastZoneId()).toInstant().toEpochMilli())
@@ -87,13 +66,13 @@ fun WeatherSnapshot.presentationForDay(
     val targetDate = runCatching { LocalDate.parse(day.date) }.getOrNull()
     val allHours = hourly
         .mapNotNull { hour ->
-            runCatching { LocalDateTime.parse(hour.time) }.getOrNull()?.let { it to hour }
+            parseForecastTime(hour.time)?.let { it to hour }
         }
         .filter { (time) -> targetDate == null || time.toLocalDate() == targetDate }
         .sortedBy { (time) -> time }
 
     val isToday = targetDate != null && targetDate == now.toLocalDate()
-    val currentHour = now.withMinute(0).withSecond(0).withNano(0)
+    val currentHour = now.startOfHour()
     val relevantPairs = if (isToday) {
         allHours.filter { (time) -> !time.isBefore(currentHour) }
             .ifEmpty { allHours.takeLast(1) }
@@ -150,14 +129,14 @@ private fun representativeCondition(
         return RepresentativeCondition(fallbackCode, weatherLabel(fallbackCode), false)
     }
 
-    val wetHours = codedHours.filter { conditionFamily(it.weatherCode) in WetFamilies }
-    val dryHours = codedHours.filterNot { conditionFamily(it.weatherCode) in WetFamilies }
+    val wetHours = codedHours.filter { it.weatherCode.isWetConditionCode() }
+    val dryHours = codedHours.filterNot { it.weatherCode.isWetConditionCode() }
     val measurableWetHours = wetHours.filter {
         PrecipitationPolicy.isMeasurable(it.precipitationMm)
     }
     val maxProbability = hours.mapNotNull { it.precipitationProbability }.maxOrNull() ?: 0
     val totalAmount = hours.mapNotNull { PrecipitationPolicy.normalizeAmount(it.precipitationMm) }.sum()
-    val hasThunder = wetHours.any { conditionFamily(it.weatherCode) == ConditionFamily.THUNDERSTORM }
+    val hasThunder = wetHours.any { isThunderCode(it.weatherCode) }
     val wetShare = measurableWetHours.size.toDouble() / codedHours.size.coerceAtLeast(1)
 
     // A daily card should describe the dominant experience, not the worst single hour.
@@ -170,19 +149,19 @@ private fun representativeCondition(
         (measurableWetHours.size >= 4 && wetShare >= 0.25) ||
         (measurableWetHours.size >= 3 && wetShare >= 0.20 && maxProbability >= 70 && totalAmount >= 1.0)
 
-    val selectedFamily = when {
-        significantWet -> selectFamily(wetHours)
-        dryHours.isNotEmpty() -> selectFamily(dryHours)
-        else -> selectFamily(codedHours)
+    val selectedScene = when {
+        significantWet -> selectScene(wetHours)
+        dryHours.isNotEmpty() -> selectScene(dryHours)
+        else -> selectScene(codedHours)
     }
-    val primaryCode = preferredCode(selectedFamily)
-        ?: codedHours.firstOrNull { conditionFamily(it.weatherCode) == selectedFamily }?.weatherCode
+    val primaryCode = preferredCode(selectedScene)
+        ?: codedHours.firstOrNull { conditionScene(it.weatherCode) == selectedScene }?.weatherCode
         ?: fallbackCode
 
-    val briefWetFamily = if (!significantWet && wetHours.isNotEmpty()) selectFamily(wetHours) else null
-    val briefCode = preferredCode(briefWetFamily)
+    val briefWetScene = if (!significantWet && wetHours.isNotEmpty()) selectScene(wetHours) else null
+    val briefCode = preferredCode(briefWetScene)
     val baseLabel = weatherLabel(primaryCode)
-    val label = if (briefWetFamily != null && briefCode != null) {
+    val label = if (briefWetScene != null && briefCode != null) {
         "$baseLabel、一時${weatherLabel(briefCode)}"
     } else {
         baseLabel
@@ -191,7 +170,7 @@ private fun representativeCondition(
     return RepresentativeCondition(
         primaryCode = primaryCode,
         label = label,
-        hasBriefPrecipitation = briefWetFamily != null,
+        hasBriefPrecipitation = briefWetScene != null,
     )
 }
 
@@ -202,53 +181,45 @@ private fun representativeDailyProbability(probabilities: List<Int>, fallback: I
     return sorted[index]
 }
 
-private fun selectFamily(hours: List<HourlyWeather>): ConditionFamily {
-    val counts = hours.groupingBy { conditionFamily(it.weatherCode) }.eachCount()
+private fun selectScene(hours: List<HourlyWeather>): WeatherScene {
+    val counts = hours.groupingBy { conditionScene(it.weatherCode) }.eachCount()
     return counts.entries
         .sortedWith(
-            compareByDescending<Map.Entry<ConditionFamily, Int>> { it.value }
-                .thenByDescending { familyPriority(it.key) },
+            compareByDescending<Map.Entry<WeatherScene, Int>> { it.value }
+                .thenByDescending { scenePriority(it.key) },
         )
         .firstOrNull()
         ?.key
-        ?: ConditionFamily.UNKNOWN
+        ?: WeatherScene.UNKNOWN
 }
 
-private fun familyPriority(family: ConditionFamily): Int = when (family) {
-    ConditionFamily.THUNDERSTORM -> 90
-    ConditionFamily.SNOW -> 80
-    ConditionFamily.RAIN -> 70
-    ConditionFamily.SHOWERS -> 65
-    ConditionFamily.DRIZZLE -> 60
-    ConditionFamily.FOG -> 50
-    ConditionFamily.CLOUDY -> 40
-    ConditionFamily.PARTLY_CLOUDY -> 30
-    ConditionFamily.CLEAR -> 20
-    ConditionFamily.UNKNOWN -> 0
+/** Snow showers count as snow when hours are grouped into a day's condition. */
+private fun conditionScene(code: Int?): WeatherScene = weatherScene(code).let {
+    if (it == WeatherScene.SNOW_SHOWER) WeatherScene.SNOW else it
 }
 
-private fun conditionFamily(code: Int?): ConditionFamily = when (code) {
-    0 -> ConditionFamily.CLEAR
-    1, 2 -> ConditionFamily.PARTLY_CLOUDY
-    3 -> ConditionFamily.CLOUDY
-    45, 48 -> ConditionFamily.FOG
-    51, 53, 55, 56, 57 -> ConditionFamily.DRIZZLE
-    61, 63, 65, 66, 67 -> ConditionFamily.RAIN
-    71, 73, 75, 77, 85, 86 -> ConditionFamily.SNOW
-    80, 81, 82 -> ConditionFamily.SHOWERS
-    95, 96, 99 -> ConditionFamily.THUNDERSTORM
-    else -> ConditionFamily.UNKNOWN
+private fun scenePriority(scene: WeatherScene): Int = when (scene) {
+    WeatherScene.STORM -> 90
+    WeatherScene.SNOW, WeatherScene.SNOW_SHOWER -> 80
+    WeatherScene.RAIN -> 70
+    WeatherScene.SHOWER -> 65
+    WeatherScene.DRIZZLE -> 60
+    WeatherScene.FOG -> 50
+    WeatherScene.CLOUDY -> 40
+    WeatherScene.PARTLY -> 30
+    WeatherScene.CLEAR -> 20
+    WeatherScene.UNKNOWN -> 0
 }
 
-private fun preferredCode(family: ConditionFamily?): Int? = when (family) {
-    ConditionFamily.CLEAR -> 0
-    ConditionFamily.PARTLY_CLOUDY -> 2
-    ConditionFamily.CLOUDY -> 3
-    ConditionFamily.FOG -> 45
-    ConditionFamily.DRIZZLE -> 53
-    ConditionFamily.RAIN -> 63
-    ConditionFamily.SNOW -> 73
-    ConditionFamily.SHOWERS -> 81
-    ConditionFamily.THUNDERSTORM -> 95
-    ConditionFamily.UNKNOWN, null -> null
+private fun preferredCode(scene: WeatherScene?): Int? = when (scene) {
+    WeatherScene.CLEAR -> 0
+    WeatherScene.PARTLY -> 2
+    WeatherScene.CLOUDY -> 3
+    WeatherScene.FOG -> 45
+    WeatherScene.DRIZZLE -> 53
+    WeatherScene.RAIN -> 63
+    WeatherScene.SNOW, WeatherScene.SNOW_SHOWER -> 73
+    WeatherScene.SHOWER -> 81
+    WeatherScene.STORM -> 95
+    WeatherScene.UNKNOWN, null -> null
 }

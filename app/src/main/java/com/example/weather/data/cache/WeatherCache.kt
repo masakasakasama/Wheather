@@ -104,8 +104,6 @@ class WeatherCache internal constructor(
             ?: NotificationSettings()
     }
 
-    suspend fun readSnapshotOnce(): WeatherSnapshot? = snapshot.first()
-
     private fun Preferences.selection() = this[locationKey]
         ?.let { runCatching { json.decodeFromString<WeatherLocation>(it) }.getOrNull() }
         ?: PresetLocations.first()
@@ -129,15 +127,6 @@ class WeatherCache internal constructor(
             ?.let { runCatching { json.decodeFromString<TemperatureAccuracyState>(it) }.getOrNull() }
             ?: TemperatureAccuracyState()
     }.first()
-
-    suspend fun saveSnapshot(snapshot: WeatherSnapshot) {
-        val consistentSnapshot = snapshot
-            .enforcePrecipitationConsistency()
-            .applyConsumerForecastProjection()
-        store.edit { preferences ->
-            preferences[snapshotKey] = json.encodeToString(consistentSnapshot)
-        }
-    }
 
     suspend fun saveSnapshotAndTemperatureAccuracy(
         requested: WeatherLocation,

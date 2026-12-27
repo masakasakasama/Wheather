@@ -2,30 +2,25 @@ package com.example.weather.notification
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import androidx.core.content.ContextCompat
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.example.weather.AppServices
-import com.example.weather.data.model.sameForecastPlaceAs
-import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 internal object UmbrellaScheduler {
     private const val ARMED = "armed"
     private const val LAST_DAY = "last_day"
+    private const val ALARM_REQUEST_CODE = 7085
     const val WAKE = "wake"
     private fun prefs(context: Context) =
         context.getSharedPreferences("wake_umbrella", Context.MODE_PRIVATE)
@@ -58,7 +53,7 @@ internal object UmbrellaScheduler {
         }
         if (!force && armed == target) return
         val operation = PendingIntent.getBroadcast(
-            context, 7085, Intent(context, UmbrellaReceiver::class.java),
+            context, ALARM_REQUEST_CODE, Intent(context, UmbrellaReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         alarms.cancel(operation)
@@ -99,58 +94,10 @@ internal object UmbrellaScheduler {
         val state = prefs(context)
         if (state.getLong(ARMED, 0L) != wake) return
         val edit = state.edit().remove(ARMED)
-        if (sent) edit.putString(LAST_DAY, UmbrellaPolicy.day(System.currentTimeMillis(), ZoneId.systemDefault()).toString())
+        if (sent) {
+            edit.putString(LAST_DAY, UmbrellaPolicy.day(System.currentTimeMillis(), ZoneId.systemDefault()).toString())
+        }
         edit.apply()
         sync(context)
-    }
-}
-
-class UmbrellaReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        // Recheck the stored target instead of trusting an obsolete broadcast.
-        UmbrellaScheduler.sync(context.applicationContext, force = true)
-    }
-}
-
-class AlarmCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        UmbrellaScheduler.sync(applicationContext)
-        return Result.success()
-    }
-}
-
-class UmbrellaWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val wake = inputData.getLong(UmbrellaScheduler.WAKE, 0L)
-        if (wake <= 0L) return Result.success()
-        val sent = try {
-            deliver(wake)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Never fall back to a stale snapshot or retry a failed morning forecast.
-            false
-        }
-        UmbrellaScheduler.finish(applicationContext, wake, sent)
-        return Result.success()
-    }
-
-    private suspend fun deliver(wake: Long): Boolean {
-        val center = AppServices.notificationCenter
-        if (!UmbrellaScheduler.eligible(applicationContext, wake) || !center.canPostUmbrella()) return false
-        if (!AppServices.cache.readNotificationSettingsOnce().rainNotificationsEnabled) return false
-        val repository = AppServices.repository
-        suspend fun currentPlace() = UmbrellaPolicy.place(
-            AppServices.cache.readSavedLocationsOnce(),
-            repository.selectedLocationOnce(),
-        )
-        val place = currentPlace()
-        val forecast = repository.umbrellaForecast(place)
-        if (!place.sameForecastPlaceAs(currentPlace())) return false
-        val message = UmbrellaPolicy.message(forecast, System.currentTimeMillis()) ?: return false
-        if (!UmbrellaScheduler.eligible(applicationContext, wake) ||
-            !AppServices.cache.readNotificationSettingsOnce().rainNotificationsEnabled) return false
-        center.postUmbrella(message)
-        return true
     }
 }

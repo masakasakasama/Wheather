@@ -1,7 +1,12 @@
 package com.example.weather.data.api
 
-import com.example.weather.WeatherUiState
 import com.example.weather.data.model.WeatherLocation
+import com.example.weather.ui.WeatherUiState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -9,11 +14,6 @@ import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Collections
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class JmaRegionalForecastClientTest {
     private val json = Json

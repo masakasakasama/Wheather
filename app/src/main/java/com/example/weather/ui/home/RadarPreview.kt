@@ -1,0 +1,156 @@
+package com.example.weather.ui.home
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.weather.data.model.WeatherLocation
+import com.example.weather.data.model.isInJapan
+import com.example.weather.data.model.toRadarDisplayTime
+import com.example.weather.ui.WeatherPalette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun RadarPreview(location: WeatherLocation, refreshKey: Long, modifier: Modifier = Modifier) {
+    if (!location.isInJapan()) return
+    var state by remember(location) { mutableStateOf<RadarUiState>(RadarUiState.Loading) }
+    var retry by remember(location) { mutableIntStateOf(0) }
+    var zoom by remember(location) { mutableIntStateOf(PREVIEW_RADAR_ZOOM) }
+    LaunchedEffect(location, refreshKey, retry, zoom) {
+        state = RadarUiState.Loading
+        while (true) {
+            state = try {
+                try {
+                    loadRadar(location, zoom)
+                } catch (e: Exception) {
+                    if (e is CancellationException || zoom != PREVIEW_RADAR_ZOOM) throw e
+                    loadRadar(location, DEFAULT_RADAR_ZOOM)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                RadarUiState.Error("雨雲データを取得できません")
+            }
+            delay(300_000L)
+        }
+    }
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF121A24)), contentAlignment = Alignment.Center) {
+        when (val radar = state) {
+            RadarUiState.Loading ->
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = WeatherPalette.Primary)
+            is RadarUiState.Error -> FilledTonalButton(onClick = { retry++ }) {
+                Text("${radar.message} ・ 再試行", fontSize = 12.sp)
+            }
+            is RadarUiState.Ready -> {
+                RadarTileGrid(radar, Modifier.fillMaxSize())
+                Row(Modifier.align(Alignment.TopEnd).padding(6.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xE6112439)),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (radar.zoom == PREVIEW_RADAR_ZOOM) "広域" else "詳細",
+                        Modifier.clickable {
+                            zoom = if (radar.zoom == PREVIEW_RADAR_ZOOM) DEFAULT_RADAR_ZOOM else PREVIEW_RADAR_ZOOM
+                            retry++
+                        }
+                            .padding(horizontal = 14.dp, vertical = 10.dp), color = HomeColors.Text, fontSize = 12.sp)
+                    Icon(Icons.Outlined.Refresh, "レーダー更新",
+                        Modifier.clickable { retry++ }.padding(10.dp).size(18.dp), tint = HomeColors.Text)
+                }
+                Text(
+                    "気象庁レーダー ${radar.frame.validTime.toRadarDisplayTime()}",
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .background(Color(0xFF101820).copy(alpha = 0.94f))
+                        .padding(7.dp),
+                    color = HomeColors.Text,
+                    fontSize = 10.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarTileGrid(radar: RadarUiState.Ready, modifier: Modifier) {
+    BoxWithConstraints(modifier.clipToBounds().background(Color(0xFF0C1219))) {
+        // Tiles are laid out so that the exact view-centre coordinate (not the centre of
+        // its tile) sits in the middle of the viewport. With tiles at least half the
+        // viewport's longer side, a 3x3 grid always covers the whole viewport.
+        val tileSize = maxOf(maxWidth, maxHeight) / 2
+        val originX = maxWidth / 2 - tileSize * (1f + radar.fractionX)
+        val originY = maxHeight / 2 - tileSize * (1f + radar.fractionY)
+        radar.tiles.forEach { tile ->
+            val tileModifier = Modifier
+                .offset(originX + tileSize * tile.dx, originY + tileSize * tile.dy)
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .size(tileSize)
+            tile.base?.let {
+                Image(it.asImageBitmap(), null, modifier = tileModifier, contentScale = ContentScale.FillBounds)
+            }
+            tile.radar?.let {
+                val overlayModifier = tileModifier.alpha(0.78f)
+                Image(it.asImageBitmap(), null, modifier = overlayModifier, contentScale = ContentScale.FillBounds)
+            }
+        }
+        val warning = when {
+            radar.tiles.any { it.radar == null } -> "一部の雨雲データ未取得"
+            radar.tiles.any { it.base == null } -> "一部の地図未取得"
+            else -> null
+        }
+        if (warning != null) Text(warning, Modifier.align(Alignment.CenterStart)
+            .background(Color(0xDD142538)).padding(5.dp), color = Color(0xFFFFD598), fontSize = 10.sp)
+        // The pin marks the selected location itself.
+        val pinX = originX + tileSize * (1f + radar.fractionX)
+        val pinY = originY + tileSize * (1f + radar.fractionY)
+        Box(
+            Modifier
+                .offset(pinX - 13.dp, pinY - 13.dp)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.95f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFF1A73E8)))
+        }
+        Text(
+            "© OpenStreetMap contributors",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .background(Color.White.copy(alpha = 0.78f))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+            color = Color(0xFF333333),
+            fontSize = 8.sp,
+        )
+    }
+}

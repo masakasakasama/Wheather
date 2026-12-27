@@ -82,10 +82,6 @@ class RadarPrecipitationRulesTest {
 
         assertEquals(65, snapshot.effectiveCurrentWeatherCode(observedAt + 60_000))
         assertEquals("猛烈な雨", snapshot.effectiveCurrentWeatherLabel(observedAt + 60_000))
-        assertEquals(
-            "現在降雨: 気象庁レーダー 猛烈な雨 80mm/h以上",
-            snapshot.radarObservationStatus(observedAt + 60_000),
-        )
     }
 
     @Test
@@ -99,10 +95,6 @@ class RadarPrecipitationRulesTest {
 
         assertEquals(3, snapshot.effectiveCurrentWeatherCode(observedAt + 60_000))
         assertEquals("くもり", snapshot.effectiveCurrentWeatherLabel(observedAt + 60_000))
-        assertEquals(
-            "現在降雨: 気象庁レーダー 降雨なし",
-            snapshot.radarObservationStatus(observedAt + 60_000),
-        )
     }
 
     @Test
@@ -111,16 +103,6 @@ class RadarPrecipitationRulesTest {
 
         assertEquals(0, snapshot.effectiveCurrentWeatherCode())
         assertEquals("快晴", snapshot.effectiveCurrentWeatherLabel())
-        assertEquals("現在降雨: レーダー取得失敗・モデル予報を表示", snapshot.radarObservationStatus())
-    }
-
-    @Test
-    fun overseasLocationIsNotReportedAsAJmaRadarFailure() {
-        val snapshot = snapshot(null).copy(
-            location = WeatherLocation("シドニー", -33.86785, 151.20732, countryCode = "AU"),
-        )
-
-        assertEquals("現在降雨: レーダー対象外・モデル予報を表示", snapshot.radarObservationStatus())
     }
 
     @Test
@@ -129,10 +111,6 @@ class RadarPrecipitationRulesTest {
         val snapshot = snapshot(RadarPrecipitation(80.0, observedAt))
 
         assertEquals(0, snapshot.effectiveCurrentWeatherCode(observedAt + 16 * 60_000))
-        assertEquals(
-            "現在降雨: レーダー観測が古い・モデル予報を表示",
-            snapshot.radarObservationStatus(observedAt + 16 * 60_000),
-        )
     }
 
     private fun neighborhood(center: Double): List<RadarPixelSample> = buildList {

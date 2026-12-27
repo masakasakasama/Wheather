@@ -2,14 +2,12 @@ package com.example.weather.data.api
 
 import com.example.weather.data.model.AirQuality
 import com.example.weather.data.model.HourlyAirQuality
-import com.example.weather.data.model.OpenMeteoAirQualityResponse
 import com.example.weather.data.model.WeatherLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 class AirQualityClient(
     private val httpClient: OkHttpClient,
@@ -24,28 +22,17 @@ class AirQualityClient(
             .addQueryParameter("forecast_days", "2")
             .addQueryParameter("timezone", "auto")
             .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
+            .toString()
 
-        var result: AirQuality? = null
-        repeat(2) {
-            if (result != null) return@repeat
-            try {
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body?.string()
-                        if (body != null) {
-                            result = json.decodeFromString<OpenMeteoAirQualityResponse>(body).toAirQuality()
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Air quality is optional; retry once, then omit it from the snapshot.
+        // Air quality is optional; retry once, then omit it from the snapshot.
+        try {
+            retryOnce {
+                json.decodeFromString<OpenMeteoAirQualityResponse>(httpClient.getText(url, "Open-Meteo air quality"))
+                    .toAirQuality()
             }
+        } catch (_: Exception) {
+            null
         }
-        result
     }
 
     private fun OpenMeteoAirQualityResponse.toAirQuality(): AirQuality {

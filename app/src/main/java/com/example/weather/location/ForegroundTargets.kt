@@ -2,7 +2,6 @@ package com.example.weather.location
 
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
-import com.example.weather.nextAlignedWeatherRefreshDelay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

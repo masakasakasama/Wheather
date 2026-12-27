@@ -9,12 +9,21 @@ import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
 import com.example.weather.data.api.JmaRegionalForecastClient
 import com.example.weather.data.api.OpenMeteoClient
+import com.example.weather.data.api.OpenMeteoGeocodingClient
 import com.example.weather.data.api.PhotonGeocodingClient
 import com.example.weather.data.api.PlatformPlaceSearch
+import com.example.weather.data.api.RainRadars
 import com.example.weather.data.cache.WeatherCache
+import com.example.weather.data.repository.ForecastFetcher
+import com.example.weather.data.repository.PlaceSearch
+import com.example.weather.data.repository.TemperatureConsensusEngine
 import com.example.weather.data.repository.WeatherRepository
+import com.example.weather.data.repository.WidgetForecasts
+import com.example.weather.location.LocationProvider
+import com.example.weather.location.resolvePlaceName
 import com.example.weather.notification.WeatherNotificationCenter
 import com.example.weather.update.AppUpdateInstaller
+import com.example.weather.widget.GlanceWidgetHost
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -28,7 +37,7 @@ object AppServices {
         private set
     lateinit var radarClient: JmaRadarClient
         private set
-    lateinit var dwdRadarClient: DwdRadarClient
+    lateinit var rainRadars: RainRadars
         private set
     lateinit var disasterClient: JmaDisasterClient
         private set
@@ -52,22 +61,30 @@ object AppServices {
             .readTimeout(18, TimeUnit.SECONDS)
             .build()
         cache = WeatherCache(appContext, json)
-        val openMeteoClient = OpenMeteoClient(httpClient, json)
-        val amedasClient = JmaAmedasClient(httpClient, json)
         airQualityClient = AirQualityClient(httpClient, json)
         radarClient = JmaRadarClient(httpClient, json)
-        dwdRadarClient = DwdRadarClient(httpClient, json)
-        repository = WeatherRepository(
-            appContext,
-            openMeteoClient,
-            airQualityClient,
-            amedasClient,
-            radarClient,
-            cache,
-            photonClient = PhotonGeocodingClient(httpClient, json),
-            platformPlaceSearch = PlatformPlaceSearch(appContext),
-            dwdRadarClient = dwdRadarClient,
+        rainRadars = RainRadars(listOf(radarClient, DwdRadarClient(httpClient, json)))
+        val forecasts = ForecastFetcher(
+            openMeteoClient = OpenMeteoClient(httpClient, json),
+            airQualityClient = airQualityClient,
+            amedasClient = JmaAmedasClient(httpClient, json),
+            rainRadars = rainRadars,
+            temperatureConsensusEngine = TemperatureConsensusEngine(),
+            accuracyState = cache::readTemperatureAccuracyOnce,
         )
+        val placeSearch = PlaceSearch(
+            openMeteo = OpenMeteoGeocodingClient(httpClient, json),
+            photon = PhotonGeocodingClient(httpClient, json),
+            platform = PlatformPlaceSearch(appContext),
+        )
+        val widgetForecasts = WidgetForecasts(
+            host = GlanceWidgetHost(appContext),
+            store = cache.widgets,
+            forecasts = forecasts,
+            currentLocation = { LocationProvider(appContext).current()?.location },
+            placeName = { resolvePlaceName(appContext, it) },
+        )
+        repository = WeatherRepository(cache, forecasts, placeSearch, widgetForecasts)
         disasterClient = JmaDisasterClient(httpClient, json)
         regionalForecastClient = JmaRegionalForecastClient(httpClient, json)
         updateClient = AppUpdateClient(httpClient, json)

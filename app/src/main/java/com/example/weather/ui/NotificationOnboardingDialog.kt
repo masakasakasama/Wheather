@@ -1,19 +1,82 @@
 package com.example.weather.ui
 
+import android.Manifest
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.weather.notification.NotificationOnboarding
+import com.example.weather.notification.NotificationRequest
 import com.example.weather.notification.OnboardingStep
+
+/** Owns the onboarding steps and shows the next one once [ready]. */
+@Composable
+internal fun NotificationOnboardingHost(ready: Boolean) {
+    val context = LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val onboarding = remember { NotificationOnboarding(context.applicationContext) }
+    var onboardingStep by remember { mutableStateOf(onboarding.currentStep()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            // Back from system settings or the permission prompt: re-read the state.
+            if (event == Lifecycle.Event.ON_RESUME) onboardingStep = onboarding.currentStep()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { onboardingStep = onboarding.currentStep() }
+
+    val step = onboardingStep
+    if (!ready || step == null) return
+    NotificationOnboardingDialog(
+        step = step,
+        onAllow = {
+            // One answer per step: if the user then declines, don't ask again.
+            onboarding.dismiss(step)
+            onboardingStep = onboarding.currentStep()
+            when (step) {
+                OnboardingStep.NOTIFICATIONS -> when (onboarding.notificationRequest(activity)) {
+                    NotificationRequest.SYSTEM_PROMPT -> {
+                        onboarding.markNotificationsAsked()
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    NotificationRequest.APP_SETTINGS ->
+                        runCatching { activity.startActivity(onboarding.appNotificationSettingsIntent()) }
+                }
+                OnboardingStep.EXACT_ALARM ->
+                    onboarding.exactAlarmSettingsIntent()?.let { runCatching { activity.startActivity(it) } }
+            }
+        },
+        onLater = {
+            onboarding.dismiss(step)
+            onboardingStep = onboarding.currentStep()
+        },
+    )
+}
 
 /** Explains the wake-up umbrella alert before asking for the permission it needs. */
 @Composable
-fun NotificationOnboardingDialog(
+private fun NotificationOnboardingDialog(
     step: OnboardingStep,
     onAllow: () -> Unit,
     onLater: () -> Unit,

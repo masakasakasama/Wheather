@@ -5,6 +5,9 @@ import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.data.model.isRainCode
+import com.example.weather.data.model.isSnowCode
+import com.example.weather.data.model.isThunderCode
 import java.time.Instant
 import java.time.ZoneId
 
@@ -42,9 +45,9 @@ internal object UmbrellaPolicy {
         val daily = if (hours.isEmpty()) snapshot.daily.firstOrNull { it.date == date } else null
         val codes = hours.mapNotNull { it.weatherCode } + listOfNotNull(daily?.weatherCode)
         val weather = when {
-            codes.any { it == 95 || it == 96 || it == 99 } -> "雷雨"
-            codes.any { it in 71..77 || it == 85 || it == 86 } -> "雪"
-            codes.any { it in 51..57 || it in 61..67 || it in 80..82 } -> "雨"
+            codes.any { isThunderCode(it) } -> "雷雨"
+            codes.any { isSnowCode(it) } -> "雪"
+            codes.any { isRainCode(it) } -> "雨"
             PrecipitationPolicy.isMeasurable(daily?.precipitationSumMm) ||
                 hours.any { PrecipitationPolicy.isMeasurable(it.precipitationMm) } -> "雨"
             else -> return null

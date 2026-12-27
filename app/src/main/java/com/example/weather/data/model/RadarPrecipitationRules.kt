@@ -1,10 +1,17 @@
 package com.example.weather.data.model
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 internal const val RadarFreshnessMillis = 15 * 60 * 1000L
 private const val MinimumRecognizedRadarPixels = 5
 private const val MinimumWeakEchoPixels = 6
+
+@Serializable
+data class RadarPrecipitation(
+    val intensityLowerBoundMmPerHour: Double,
+    val observedAtMillis: Long,
+)
 
 data class RadarPixelSample(
     val dx: Int,
@@ -105,15 +112,6 @@ fun WeatherSnapshot.freshRadarPrecipitation(
     }
 }
 
-internal fun Int?.isWetConditionCode(): Boolean = when (this) {
-    51, 53, 55, 56, 57,
-    61, 63, 65, 66, 67,
-    71, 73, 75, 77, 80, 81, 82, 85, 86,
-    95, 96, 99,
-    -> true
-    else -> false
-}
-
 internal fun WeatherSnapshot.dryCurrentFallbackCode(): Int? {
     val currentHourPrefix = current.time?.take(13)
     val sameHourCode = currentHourPrefix
@@ -136,21 +134,3 @@ fun WeatherSnapshot.effectiveCurrentWeatherLabel(
         ?.intensityLabel()
         ?: weatherLabel(code)
 }
-
-fun WeatherSnapshot.radarObservationStatus(
-    nowMillis: Long = System.currentTimeMillis(),
-): String {
-    val radar = freshRadarPrecipitation(nowMillis)
-    val provider = location.radarProviderName().orEmpty()
-    return when {
-        radar?.isRaining() == true ->
-            "現在降雨: ${provider}レーダー ${radar.intensityLabel()} ${radar.intensityLowerBoundMmPerHour.toCompactRadarNumber()}mm/h以上"
-        radar != null -> "現在降雨: ${provider}レーダー 降雨なし"
-        radarPrecipitation != null -> "現在降雨: レーダー観測が古い・モデル予報を表示"
-        location.hasRainRadar() -> "現在降雨: レーダー取得失敗・モデル予報を表示"
-        else -> "現在降雨: レーダー対象外・モデル予報を表示"
-    }
-}
-
-private fun Double.toCompactRadarNumber(): String =
-    if (this % 1.0 == 0.0) toInt().toString() else toString()

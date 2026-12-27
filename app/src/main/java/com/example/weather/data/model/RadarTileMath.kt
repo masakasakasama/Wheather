@@ -39,7 +39,3 @@ fun radarTilePosition(latitude: Double, longitude: Double, zoom: Int): RadarTile
 
 fun WeatherLocation.radarTilePosition(zoom: Int): RadarTilePosition =
     radarTilePosition(latitude, longitude, zoom)
-
-/** Short label for chips and headers: "シドニー (ニューサウスウェールズ州 / …)" -> "シドニー". */
-fun WeatherLocation.shortName(): String =
-    name.substringBefore(" (").substringBefore("（").trim().ifEmpty { name }

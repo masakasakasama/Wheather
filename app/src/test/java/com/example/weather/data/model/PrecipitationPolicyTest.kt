@@ -10,8 +10,8 @@ class PrecipitationPolicyTest {
     @Test
     fun providerConditionIsNotRewrittenFromAccumulation() {
         listOf(51, 61, 71, 80, 95).forEach { code ->
-            assertEquals(code, PrecipitationPolicy.normalizeWeatherCode(code, 0.0), "code=$code")
-            assertEquals(code, PrecipitationPolicy.normalizeWeatherCode(code, 0.04), "code=$code")
+            assertEquals(code, PrecipitationPolicy.normalizeSample(code, 0.0).weatherCode, "code=$code")
+            assertEquals(code, PrecipitationPolicy.normalizeSample(code, 0.04).weatherCode, "code=$code")
         }
     }
 
@@ -77,8 +77,6 @@ class PrecipitationPolicyTest {
             updatedAtMillis = 0L,
         )
 
-        assertTrue(raw.precipitationInvariantViolations().isNotEmpty())
-
         val normalized = raw.enforcePrecipitationConsistency()
 
         assertEquals(61, normalized.current.weatherCode)
@@ -89,6 +87,5 @@ class PrecipitationPolicyTest {
         assertEquals(0.09, normalized.hourly[0].precipitationMm)
         assertNull(normalized.hourly[1].precipitationMm)
         assertEquals(82, normalized.daily.single().weatherCode)
-        assertTrue(normalized.precipitationInvariantViolations().isEmpty())
     }
 }

@@ -7,7 +7,11 @@ import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class UmbrellaPolicyTest {
     private val wake = Instant.parse("2026-12-14T22:00:00Z").toEpochMilli()

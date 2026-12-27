@@ -25,11 +25,6 @@ data class NormalizedPrecipitationSample(
     val amountMm: Double?,
 )
 
-data class PrecipitationInvariantViolation(
-    val path: String,
-    val message: String,
-)
-
 /**
  * Normalizes bad numeric input without inventing a relationship between fields.
  *
@@ -47,9 +42,6 @@ object PrecipitationPolicy {
         value < 0.0 -> null
         else -> value
     }
-
-    /** Kept as a compatibility API. Provider weather condition is preserved. */
-    fun normalizeWeatherCode(code: Int?, amountMm: Double?): Int? = code
 
     fun normalizeSample(code: Int?, amountMm: Double?): NormalizedPrecipitationSample =
         NormalizedPrecipitationSample(
@@ -106,17 +98,4 @@ fun WeatherSnapshot.enforcePrecipitationConsistency(): WeatherSnapshot {
             day.copy(weatherCode = sample.weatherCode, precipitationSumMm = sample.amountMm)
         },
     )
-}
-
-fun WeatherSnapshot.precipitationInvariantViolations(): List<PrecipitationInvariantViolation> = buildList {
-    fun check(path: String, amountMm: Double?) {
-        if (amountMm != null && (!amountMm.isFinite() || amountMm < 0.0)) {
-            add(PrecipitationInvariantViolation(path, "invalid precipitation amount: $amountMm"))
-        }
-    }
-
-    check("current", current.precipitationMm)
-    minutely15.forEachIndexed { index, minute -> check("minutely15[$index]", minute.precipitationMm) }
-    hourly.forEachIndexed { index, hour -> check("hourly[$index]", hour.precipitationMm) }
-    daily.forEachIndexed { index, day -> check("daily[$index]", day.precipitationSumMm) }
 }

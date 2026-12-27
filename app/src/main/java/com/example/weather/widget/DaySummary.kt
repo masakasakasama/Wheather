@@ -1,27 +1,30 @@
 package com.example.weather.widget
 
 import com.example.weather.data.model.HourlyWeather
+import com.example.weather.data.model.WeatherScene
+import com.example.weather.data.model.parseForecastTime
+import com.example.weather.data.model.weatherScene
 import java.time.LocalDate
-import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 internal data class HalfDay(val title: String, val condition: String, val range: String, val rain: String)
 
-private fun condition(code: Int?) = when (code ?: -1) {
-    0, 1 -> "晴れ"
-    2 -> "薄曇り"
-    3 -> "曇り"
-    45, 48 -> "霧"
-    in 51..57, in 61..67, in 80..82 -> "雨"
-    in 71..77, 85, 86 -> "雪"
-    95, 96, 99 -> "雷雨"
-    else -> null
+// Differs from weatherLabel on purpose: the half-day line calls 0 and 1 晴れ, and 2 薄曇り.
+private fun condition(code: Int?) = when (weatherScene(code)) {
+    WeatherScene.CLEAR -> "晴れ"
+    WeatherScene.PARTLY -> if (code == 2) "薄曇り" else "晴れ"
+    WeatherScene.CLOUDY -> "曇り"
+    WeatherScene.FOG -> "霧"
+    WeatherScene.DRIZZLE, WeatherScene.RAIN, WeatherScene.SHOWER -> "雨"
+    WeatherScene.SNOW, WeatherScene.SNOW_SHOWER -> "雪"
+    WeatherScene.STORM -> "雷雨"
+    WeatherScene.UNKNOWN -> null
 }
 
 // Hourly timestamps are local wall time at the forecast location.
 internal fun summarizeDay(hours: List<HourlyWeather>, date: LocalDate): List<HalfDay> {
     val byHalf = hours.mapNotNull { row ->
-        val at = runCatching { LocalDateTime.parse(row.time) }.getOrNull() ?: return@mapNotNull null
+        val at = parseForecastTime(row.time) ?: return@mapNotNull null
         if (at.toLocalDate() == date) (at.hour / 12) to row else null
     }.groupBy({ it.first }, { it.second })
     return listOf("午前", "午後").mapIndexed { index, title ->

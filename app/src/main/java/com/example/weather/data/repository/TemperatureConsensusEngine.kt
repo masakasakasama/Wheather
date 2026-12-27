@@ -2,17 +2,18 @@ package com.example.weather.data.repository
 
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.CurrentTemperatureSource
+import com.example.weather.data.model.CurrentWeather
+import com.example.weather.data.model.DailyWeather
+import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.ModelTemperatureSeries
-import com.example.weather.data.model.ModelTemperatureSkill
 import com.example.weather.data.model.MultiModelTemperatureForecast
-import com.example.weather.data.model.PendingTemperaturePrediction
 import com.example.weather.data.model.TemperatureAccuracyState
 import com.example.weather.data.model.TemperatureForecastMetadata
 import com.example.weather.data.model.TemperatureObservation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastAreaKey
+import com.example.weather.data.model.zoneOrTokyo
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.max
@@ -23,6 +24,11 @@ data class TemperatureConsensusResult(
     val accuracyState: TemperatureAccuracyState,
 )
 
+private const val OUTLIER_THRESHOLD_C = 5.0
+private const val LIVE_ANCHOR_MATCH_WINDOW_MILLIS = 45 * 60 * 1000L
+private const val LIVE_ANCHOR_DECAY_MILLIS = 18 * HOUR_MILLIS
+private const val MAX_LIVE_CORRECTION_C = 4.0
+
 class TemperatureConsensusEngine(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
@@ -32,33 +38,44 @@ class TemperatureConsensusEngine(
         observation: TemperatureObservation?,
         previousAccuracyState: TemperatureAccuracyState,
     ): TemperatureConsensusResult {
-        val now = nowMillis()
-        val zone = runCatching { ZoneId.of(base.timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
-        val verificationKey = observation?.stationId ?: base.location.forecastAreaKey()
-        val evaluatedState = evaluatePending(previousAccuracyState, observation)
-        val modelMaps = modelForecast?.models.orEmpty().associateWith { series ->
-            series.points.associate { it.time to it.temperatureC }
-        }
-        val liveCorrections = liveCorrections(
-            series = modelForecast?.models.orEmpty(),
+        val context = ConsensusContext(
+            nowMillis = nowMillis(),
+            zone = zoneOrTokyo(base.timezone),
+            verificationKey = observation?.stationId ?: base.location.forecastAreaKey(),
+            accuracyState = previousAccuracyState.evaluatingPending(observation),
             observation = observation,
-            verificationKey = verificationKey,
-            accuracyState = evaluatedState,
-            zone = zone,
+            models = modelForecast?.models.orEmpty(),
         )
+        val hourly = consensusHourly(base.hourly, context)
+        val daily = dailyWithExtremes(base.daily, hourly, context)
+        val nearestHour = hourly.minByOrNull { hour ->
+            val time = hour.time.toEpochMillis(context.zone) ?: Long.MAX_VALUE
+            abs(time - context.nowMillis)
+        }
+        val current = currentWeather(base.current, nearestHour, observation)
+        val source = currentSource(base, modelForecast, observation, nearestHour)
+        val accuracyState = context.accuracyState.addingPending(
+            forecast = modelForecast,
+            verificationKey = context.verificationKey,
+            zone = context.zone,
+            nowMillis = context.nowMillis,
+        )
+        val snapshot = base.copy(
+            current = current,
+            hourly = hourly,
+            daily = daily,
+            updatedAtMillis = context.nowMillis,
+            forecastSource = sourceLabel(base, modelForecast, context),
+            currentTemperatureSource = source,
+            temperatureForecast = metadata(modelForecast, accuracyState, context),
+        )
+        return TemperatureConsensusResult(snapshot, accuracyState)
+    }
 
-        val mergedHourly = base.hourly.map { hour ->
-            val validTimeMillis = hour.time.toEpochMillis(zone) ?: return@map hour
-            val consensus = consensusFor(
-                series = modelMaps,
-                time = hour.time,
-                validTimeMillis = validTimeMillis,
-                verificationKey = verificationKey,
-                accuracyState = evaluatedState,
-                nowMillis = now,
-                liveCorrections = liveCorrections,
-                observationTimeMillis = observation?.observedAtMillis,
-            ) ?: return@map hour
+    private fun consensusHourly(hours: List<HourlyWeather>, context: ConsensusContext): List<HourlyWeather> =
+        hours.map { hour ->
+            val validTimeMillis = hour.time.toEpochMillis(context.zone) ?: return@map hour
+            val consensus = consensusFor(hour.time, validTimeMillis, context) ?: return@map hour
             hour.copy(
                 temperatureC = consensus.valueC,
                 temperatureLowC = consensus.lowC,
@@ -67,14 +84,21 @@ class TemperatureConsensusEngine(
             )
         }
 
-        val today = LocalDate.now(zone).toString()
-        val mergedDaily = base.daily.map { day ->
-            val dayHours = mergedHourly.filter { it.time.take(10) == day.date }
+    /** Daily highs and lows follow the merged hours; today's also include the observed temperature. */
+    private fun dailyWithExtremes(
+        days: List<DailyWeather>,
+        hours: List<HourlyWeather>,
+        context: ConsensusContext,
+    ): List<DailyWeather> {
+        val today = LocalDate.now(context.zone).toString()
+        return days.map { day ->
+            val dayHours = hours.filter { it.time.take(10) == day.date }
             if (dayHours.isEmpty()) return@map day
             val mergedTemperatures = dayHours.mapNotNull { it.temperatureC }
             if (mergedTemperatures.isEmpty()) return@map day
             var maxTemperature = mergedTemperatures.maxOrNull()
             var minTemperature = mergedTemperatures.minOrNull()
+            val observation = context.observation
             if (day.date == today && observation != null) {
                 maxTemperature = maxOfNullable(maxTemperature, observation.temperatureC)
                 minTemperature = minOfNullable(minTemperature, observation.temperatureC)
@@ -89,105 +113,95 @@ class TemperatureConsensusEngine(
                 temperatureModelCount = dayHours.maxOfOrNull { it.temperatureModelCount } ?: 0,
             )
         }
+    }
 
-        val nearestHour = mergedHourly.minByOrNull { hour ->
-            val time = hour.time.toEpochMillis(zone) ?: Long.MAX_VALUE
-            abs(time - now)
-        }
-        val baseTemperature = base.current.temperatureC
+    /** The observation if there is one, else the nearest hour. "Feels like" moves by the same amount. */
+    private fun currentWeather(
+        base: CurrentWeather,
+        nearestHour: HourlyWeather?,
+        observation: TemperatureObservation?,
+    ): CurrentWeather {
+        val baseTemperature = base.temperatureC
         val resolvedTemperature = observation?.temperatureC ?: nearestHour?.temperatureC ?: baseTemperature
         val apparentOffset = if (resolvedTemperature != null && baseTemperature != null) {
             resolvedTemperature - baseTemperature
         } else {
             0.0
         }
-        val source = if (observation != null) {
-            CurrentTemperatureSource(
-                kind = CurrentTemperatureKind.OBSERVATION,
-                provider = "気象庁アメダス",
-                stationId = observation.stationId,
-                stationName = observation.stationName,
-                distanceKm = observation.distanceKm,
-                dataTimeMillis = observation.observedAtMillis,
-            )
-        } else {
-            CurrentTemperatureSource(
-                kind = CurrentTemperatureKind.MODEL_ESTIMATE,
-                provider = modelForecast?.models?.joinToString("・") { it.displayName }
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "Open-Meteo",
-                dataTimeMillis = modelForecast?.fetchedAtMillis ?: base.updatedAtMillis,
-                modelCount = nearestHour?.temperatureModelCount?.takeIf { it > 0 }
-                    ?: modelForecast?.models?.size
-                    ?: 1,
-                rangeLowC = nearestHour?.temperatureLowC,
-                rangeHighC = nearestHour?.temperatureHighC,
-            )
-        }
-
-        val withPending = addPendingPredictions(
-            state = evaluatedState,
-            forecast = modelForecast,
-            verificationKey = verificationKey,
-            zone = zone,
-            nowMillis = now,
+        return base.copy(
+            temperatureC = resolvedTemperature,
+            apparentTemperatureC = base.apparentTemperatureC?.plus(apparentOffset),
+            modelTemperatureC = baseTemperature,
         )
-        val relevantSkills = withPending.skills.filter { it.verificationKey == verificationKey }
-        val modelNames = modelForecast?.models?.map { it.displayName }.orEmpty()
-        val sourceLabel = if (modelNames.isEmpty()) {
-            base.forecastSource
-        } else {
-            val adjustment = if (liveCorrections.isNotEmpty()) "・アメダス実況補正" else ""
-            "気温: ${modelNames.joinToString("・")}統合$adjustment / 天気・降水: ${base.forecastSource}"
-        }
-        val snapshot = base.copy(
-            current = base.current.copy(
-                temperatureC = resolvedTemperature,
-                apparentTemperatureC = base.current.apparentTemperatureC?.plus(apparentOffset),
-                modelTemperatureC = baseTemperature,
-            ),
-            hourly = mergedHourly,
-            daily = mergedDaily,
-            updatedAtMillis = now,
-            forecastSource = sourceLabel,
-            currentTemperatureSource = source,
-            temperatureForecast = TemperatureForecastMetadata(
-                modelNames = modelNames,
-                generatedAtMillis = modelForecast?.fetchedAtMillis,
-                hasAdaptiveWeights = relevantSkills.any { it.sampleCount >= MIN_SKILL_SAMPLES },
-                verificationSampleCount = relevantSkills.sumOf { it.sampleCount },
-                observationAnchored = liveCorrections.isNotEmpty(),
-            ),
-        )
-        return TemperatureConsensusResult(snapshot, withPending)
     }
 
-    private fun consensusFor(
-        series: Map<ModelTemperatureSeries, Map<String, Double?>>,
-        time: String,
-        validTimeMillis: Long,
-        verificationKey: String,
+    private fun currentSource(
+        base: WeatherSnapshot,
+        modelForecast: MultiModelTemperatureForecast?,
+        observation: TemperatureObservation?,
+        nearestHour: HourlyWeather?,
+    ): CurrentTemperatureSource = if (observation != null) {
+        CurrentTemperatureSource(
+            kind = CurrentTemperatureKind.OBSERVATION,
+            provider = "気象庁アメダス",
+            stationId = observation.stationId,
+            stationName = observation.stationName,
+            distanceKm = observation.distanceKm,
+            dataTimeMillis = observation.observedAtMillis,
+        )
+    } else {
+        CurrentTemperatureSource(
+            kind = CurrentTemperatureKind.MODEL_ESTIMATE,
+            provider = modelForecast?.models?.joinToString("・") { it.displayName }
+                ?.takeIf { it.isNotBlank() }
+                ?: "Open-Meteo",
+            dataTimeMillis = modelForecast?.fetchedAtMillis ?: base.updatedAtMillis,
+            modelCount = nearestHour?.temperatureModelCount?.takeIf { it > 0 }
+                ?: modelForecast?.models?.size
+                ?: 1,
+            rangeLowC = nearestHour?.temperatureLowC,
+            rangeHighC = nearestHour?.temperatureHighC,
+        )
+    }
+
+    private fun sourceLabel(
+        base: WeatherSnapshot,
+        modelForecast: MultiModelTemperatureForecast?,
+        context: ConsensusContext,
+    ): String {
+        val modelNames = modelForecast?.models?.map { it.displayName }.orEmpty()
+        if (modelNames.isEmpty()) return base.forecastSource
+        val adjustment = if (context.liveCorrections.isNotEmpty()) "・アメダス実況補正" else ""
+        return "気温: ${modelNames.joinToString("・")}統合$adjustment / 天気・降水: ${base.forecastSource}"
+    }
+
+    private fun metadata(
+        modelForecast: MultiModelTemperatureForecast?,
         accuracyState: TemperatureAccuracyState,
-        nowMillis: Long,
-        liveCorrections: Map<String, Double>,
-        observationTimeMillis: Long?,
-    ): ConsensusTemperature? {
-        val bucket = leadBucket(validTimeMillis - nowMillis)
-        val values = series.mapNotNull { (model, points) ->
+        context: ConsensusContext,
+    ): TemperatureForecastMetadata {
+        val relevantSkills = accuracyState.skills.filter { it.verificationKey == context.verificationKey }
+        return TemperatureForecastMetadata(
+            modelNames = modelForecast?.models?.map { it.displayName }.orEmpty(),
+            generatedAtMillis = modelForecast?.fetchedAtMillis,
+            hasAdaptiveWeights = relevantSkills.any { it.isTrusted },
+            verificationSampleCount = relevantSkills.sumOf { it.sampleCount },
+            observationAnchored = context.liveCorrections.isNotEmpty(),
+        )
+    }
+
+    /** One hour's temperature from all models: bias-corrected, outliers dropped, better models weighted up. */
+    private fun consensusFor(time: String, validTimeMillis: Long, context: ConsensusContext): ConsensusTemperature? {
+        val bucket = leadBucket(validTimeMillis - context.nowMillis)
+        val values = context.modelPoints.mapNotNull { (model, points) ->
             val raw = points[time] ?: return@mapNotNull null
-            val skill = accuracyState.skills.firstOrNull {
-                it.verificationKey == verificationKey && it.modelId == model.modelId && it.leadBucket == bucket
-            }
-            val historicallyCorrected = if (skill != null && skill.sampleCount >= MIN_SKILL_SAMPLES) {
-                raw - skill.meanBiasC
-            } else {
-                raw
-            }
-            val liveFactor = observationTimeMillis?.let {
+            val skill = context.accuracyState.trustedSkill(context.verificationKey, model.modelId, bucket)
+            val historicallyCorrected = if (skill != null) raw - skill.meanBiasC else raw
+            val liveFactor = context.observation?.observedAtMillis?.let {
                 (1.0 - abs(validTimeMillis - it).toDouble() / LIVE_ANCHOR_DECAY_MILLIS).coerceIn(0.0, 1.0)
             } ?: 0.0
-            val corrected = historicallyCorrected + (liveCorrections[model.modelId] ?: 0.0) * liveFactor
-            val weight = if (skill != null && skill.sampleCount >= MIN_SKILL_SAMPLES) {
+            val corrected = historicallyCorrected + (context.liveCorrections[model.modelId] ?: 0.0) * liveFactor
+            val weight = if (skill != null) {
                 (1.0 / (skill.meanAbsoluteErrorC * skill.meanAbsoluteErrorC + 0.25)).coerceIn(0.25, 4.0)
             } else {
                 1.0
@@ -214,118 +228,6 @@ class TemperatureConsensusEngine(
         )
     }
 
-    private fun liveCorrections(
-        series: List<ModelTemperatureSeries>,
-        observation: TemperatureObservation?,
-        verificationKey: String,
-        accuracyState: TemperatureAccuracyState,
-        zone: ZoneId,
-    ): Map<String, Double> {
-        if (observation == null) return emptyMap()
-        return series.mapNotNull { model ->
-            val nearest = model.points.mapNotNull { point ->
-                val timeMillis = point.time.toEpochMillis(zone) ?: return@mapNotNull null
-                val temperature = point.temperatureC ?: return@mapNotNull null
-                Triple(timeMillis, temperature, abs(timeMillis - observation.observedAtMillis))
-            }.minByOrNull { it.third } ?: return@mapNotNull null
-            if (nearest.third > LIVE_ANCHOR_MATCH_WINDOW_MILLIS) return@mapNotNull null
-            val skill = accuracyState.skills.firstOrNull {
-                it.verificationKey == verificationKey &&
-                    it.modelId == model.modelId &&
-                    it.leadBucket == "0-24h"
-            }
-            val correctedAtObservation = if (skill != null && skill.sampleCount >= MIN_SKILL_SAMPLES) {
-                nearest.second - skill.meanBiasC
-            } else {
-                nearest.second
-            }
-            model.modelId to (observation.temperatureC - correctedAtObservation).coerceIn(-MAX_LIVE_CORRECTION_C, MAX_LIVE_CORRECTION_C)
-        }.toMap()
-    }
-
-    private fun evaluatePending(
-        state: TemperatureAccuracyState,
-        observation: TemperatureObservation?,
-    ): TemperatureAccuracyState {
-        if (observation == null) return state
-        val matching = state.pendingPredictions.filter { prediction ->
-            prediction.verificationKey == observation.stationId &&
-                abs(prediction.validTimeMillis - observation.observedAtMillis) <= OBSERVATION_MATCH_WINDOW_MILLIS &&
-                prediction.issuedAtMillis <= prediction.validTimeMillis - MIN_FORECAST_LEAD_MILLIS
-        }
-        if (matching.isEmpty()) return state
-
-        val skills = state.skills.toMutableList()
-        matching.forEach { prediction ->
-            val error = prediction.temperatureC - observation.temperatureC
-            val index = skills.indexOfFirst {
-                it.verificationKey == prediction.verificationKey &&
-                    it.modelId == prediction.modelId &&
-                    it.leadBucket == prediction.leadBucket
-            }
-            val old = skills.getOrNull(index)
-            val alpha = if (old == null || old.sampleCount < 30) {
-                1.0 / ((old?.sampleCount ?: 0) + 1.0)
-            } else {
-                0.05
-            }
-            val updated = ModelTemperatureSkill(
-                verificationKey = prediction.verificationKey,
-                modelId = prediction.modelId,
-                leadBucket = prediction.leadBucket,
-                sampleCount = min((old?.sampleCount ?: 0) + 1, 200),
-                meanAbsoluteErrorC = blend(old?.meanAbsoluteErrorC, abs(error), alpha),
-                meanBiasC = blend(old?.meanBiasC, error, alpha),
-                lastEvaluatedAtMillis = observation.observedAtMillis,
-            )
-            if (index >= 0) skills[index] = updated else skills += updated
-        }
-        val matchedKeys = matching.map { it.identityKey() }.toSet()
-        return state.copy(
-            skills = skills.sortedByDescending { it.lastEvaluatedAtMillis }.take(MAX_SKILL_RECORDS),
-            pendingPredictions = state.pendingPredictions.filterNot { it.identityKey() in matchedKeys },
-        )
-    }
-
-    private fun addPendingPredictions(
-        state: TemperatureAccuracyState,
-        forecast: MultiModelTemperatureForecast?,
-        verificationKey: String,
-        zone: ZoneId,
-        nowMillis: Long,
-    ): TemperatureAccuracyState {
-        val retained = state.pendingPredictions.filter {
-            it.validTimeMillis >= nowMillis - PENDING_RETENTION_PAST_MILLIS &&
-                it.validTimeMillis <= nowMillis + PENDING_RETENTION_FUTURE_MILLIS
-        }.toMutableList()
-        if (forecast == null) return state.copy(pendingPredictions = retained)
-
-        val existing = retained.map { it.identityKey() }.toMutableSet()
-        forecast.models.forEach { model ->
-            model.points.forEach pointLoop@{ point ->
-                val validTime = point.time.toEpochMillis(zone) ?: return@pointLoop
-                val temperature = point.temperatureC ?: return@pointLoop
-                if (validTime !in (nowMillis + MIN_FORECAST_LEAD_MILLIS)..(nowMillis + PENDING_RETENTION_FUTURE_MILLIS)) {
-                    return@pointLoop
-                }
-                val leadMillis = validTime - nowMillis
-                if (leadMillis > 72 * HOUR_MILLIS && LocalDateTime.parse(point.time).hour % LONG_RANGE_SAMPLE_HOURS != 0) {
-                    return@pointLoop
-                }
-                val prediction = PendingTemperaturePrediction(
-                    verificationKey = verificationKey,
-                    modelId = model.modelId,
-                    validTimeMillis = validTime,
-                    issuedAtMillis = nowMillis,
-                    leadBucket = leadBucket(leadMillis),
-                    temperatureC = temperature,
-                )
-                if (existing.add(prediction.identityKey())) retained += prediction
-            }
-        }
-        return state.copy(pendingPredictions = retained.sortedBy { it.validTimeMillis }.take(MAX_PENDING_RECORDS))
-    }
-
     private fun weightedMedian(values: List<WeightedTemperature>): Double {
         val sorted = values.sortedBy { it.temperatureC }
         val threshold = sorted.sumOf { it.weight } / 2.0
@@ -337,14 +239,38 @@ class TemperatureConsensusEngine(
         return sorted.last().temperatureC
     }
 
-    private fun leadBucket(leadMillis: Long): String = when {
-        leadMillis <= 24 * HOUR_MILLIS -> "0-24h"
-        leadMillis <= 72 * HOUR_MILLIS -> "24-72h"
-        else -> "72h+"
-    }
+    /** What every step of one [apply] call reads. */
+    private class ConsensusContext(
+        val nowMillis: Long,
+        val zone: ZoneId,
+        val verificationKey: String,
+        val accuracyState: TemperatureAccuracyState,
+        val observation: TemperatureObservation?,
+        models: List<ModelTemperatureSeries>,
+    ) {
+        val modelPoints: Map<ModelTemperatureSeries, Map<String, Double?>> = models.associateWith { series ->
+            series.points.associate { it.time to it.temperatureC }
+        }
 
-    private fun blend(old: Double?, value: Double, alpha: Double): Double =
-        if (old == null) value else old * (1.0 - alpha) + value * alpha
+        /** Per model, how far it is off from the observation right now. */
+        val liveCorrections: Map<String, Double> = liveCorrections(models)
+
+        private fun liveCorrections(models: List<ModelTemperatureSeries>): Map<String, Double> {
+            if (observation == null) return emptyMap()
+            return models.mapNotNull { model ->
+                val nearest = model.points.mapNotNull { point ->
+                    val timeMillis = point.time.toEpochMillis(zone) ?: return@mapNotNull null
+                    val temperature = point.temperatureC ?: return@mapNotNull null
+                    Triple(timeMillis, temperature, abs(timeMillis - observation.observedAtMillis))
+                }.minByOrNull { it.third } ?: return@mapNotNull null
+                if (nearest.third > LIVE_ANCHOR_MATCH_WINDOW_MILLIS) return@mapNotNull null
+                val skill = accuracyState.trustedSkill(verificationKey, model.modelId, leadBucket(0))
+                val correctedAtObservation = if (skill != null) nearest.second - skill.meanBiasC else nearest.second
+                val correction = observation.temperatureC - correctedAtObservation
+                model.modelId to correction.coerceIn(-MAX_LIVE_CORRECTION_C, MAX_LIVE_CORRECTION_C)
+            }.toMap()
+        }
+    }
 
     private data class WeightedTemperature(val temperatureC: Double, val weight: Double)
 
@@ -354,30 +280,7 @@ class TemperatureConsensusEngine(
         val highC: Double,
         val modelCount: Int,
     )
-
-    private companion object {
-        const val MIN_SKILL_SAMPLES = 3
-        const val OUTLIER_THRESHOLD_C = 5.0
-        const val HOUR_MILLIS = 60 * 60 * 1000L
-        const val MIN_FORECAST_LEAD_MILLIS = HOUR_MILLIS
-        const val OBSERVATION_MATCH_WINDOW_MILLIS = 12 * 60 * 1000L
-        const val LIVE_ANCHOR_MATCH_WINDOW_MILLIS = 45 * 60 * 1000L
-        const val LIVE_ANCHOR_DECAY_MILLIS = 18 * HOUR_MILLIS
-        const val MAX_LIVE_CORRECTION_C = 4.0
-        const val PENDING_RETENTION_PAST_MILLIS = 2 * HOUR_MILLIS
-        const val PENDING_RETENTION_FUTURE_MILLIS = 14 * 24 * HOUR_MILLIS
-        const val LONG_RANGE_SAMPLE_HOURS = 6
-        const val MAX_PENDING_RECORDS = 700
-        const val MAX_SKILL_RECORDS = 120
-    }
 }
-
-private fun String.toEpochMillis(zone: ZoneId): Long? = runCatching {
-    LocalDateTime.parse(this).atZone(zone).toInstant().toEpochMilli()
-}.getOrNull()
-
-private fun PendingTemperaturePrediction.identityKey(): String =
-    "$verificationKey|$modelId|$validTimeMillis|$leadBucket"
 
 private fun maxOfNullable(first: Double?, second: Double): Double = first?.let { max(it, second) } ?: second
 

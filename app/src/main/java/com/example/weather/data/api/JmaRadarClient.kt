@@ -2,13 +2,11 @@ package com.example.weather.data.api
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.example.weather.data.model.RadarFrame
 import com.example.weather.data.model.RadarNowcast
 import com.example.weather.data.model.RadarNowcastStep
 import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.RadarPixelSample
 import com.example.weather.data.model.RadarPrecipitation
-import com.example.weather.data.model.RadarTargetTime
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.observedRadarEcho
@@ -25,23 +23,30 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class JmaRadarClient(
     private val httpClient: OkHttpClient,
     private val json: Json,
-) {
+) : RainRadar {
     private val observationClient by lazy {
         httpClient.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
+    }
+
+    override fun covers(location: WeatherLocation): Boolean = location.isInJapan()
+
+    override suspend fun latestReading(location: WeatherLocation): RadarReading = coroutineScope {
+        val precipitation = async { runCatching { latestPrecipitation(location) }.getOrNull() }
+        val nowcast = async { runCatching { latestNowcast(location) }.getOrNull() }
+        RadarReading(precipitation.await(), nowcast.await())
     }
 
     /**
      * Independent, short request for the current-condition card. Only observed frames
      * and the actual grid point can mark it wet, including the weakest recognised echo.
      */
-    internal suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
+    override suspend fun latestObservation(location: WeatherLocation): RadarObservation? {
         if (!location.isInJapan()) return null
         return withTimeoutOrNull(8_000L) {
             withContext(Dispatchers.IO) {
@@ -70,7 +75,7 @@ class JmaRadarClient(
      * Forecast frames (5-minute steps up to +60 min) issued from the latest observation.
      * Returns null rather than guessing when the forecast list cannot be read.
      */
-    suspend fun latestNowcast(location: WeatherLocation): RadarNowcast? = withContext(Dispatchers.IO) {
+    internal suspend fun latestNowcast(location: WeatherLocation): RadarNowcast? = withContext(Dispatchers.IO) {
         if (!location.isInJapan()) return@withContext null
         val forecastTimes = targetTimes(FORECAST_TARGET_TIMES_URL).preferHighResolution()
         val baseTime = forecastTimes.maxOfOrNull { it.basetime } ?: return@withContext null
@@ -99,33 +104,23 @@ class JmaRadarClient(
     }
 
     private fun targetTimes(url: String, client: OkHttpClient = httpClient): List<RadarTargetTime> {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("JMA radar target time request failed")
-            val body = response.body?.string().orEmpty()
-            return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
-        }
+        val body = client.getTextOrNull(url) ?: throw IOException("JMA radar target time request failed")
+        return json.decodeFromString(ListSerializer(RadarTargetTime.serializer()), body)
     }
 
     private fun frameOf(baseTime: String, validTime: String) = RadarFrame(
         baseTime = baseTime,
         validTime = validTime,
-        tileTemplate = "https://www.jma.go.jp/bosai/jmatile/data/nowc/$baseTime/none/$validTime/surf/hrpns/{z}/{x}/{y}.png",
+        tileTemplate = "$JMA_BOSAI_URL/jmatile/data/nowc/$baseTime/none/$validTime/surf/hrpns/{z}/{x}/{y}.png",
     )
 
     /** Bitmap for on-screen display (premultiplied, drawable on a Canvas). */
-    suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, DisplayDecodeOptions())
+    suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, displayDecodeOptions())
 
     private suspend fun fetchDecoded(
         url: String, options: BitmapFactory.Options, client: OkHttpClient = httpClient,
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "PersonalWeather/1.0")
-            .build()
+        val request = getRequest(url)
         runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
@@ -134,19 +129,12 @@ class JmaRadarClient(
         }.getOrNull()
     }
 
-    suspend fun latestPrecipitation(location: WeatherLocation): RadarPrecipitation? = withContext(Dispatchers.IO) {
+    internal suspend fun latestPrecipitation(location: WeatherLocation): RadarPrecipitation? = withContext(Dispatchers.IO) {
         if (!location.isInJapan()) return@withContext null
         val frame = latestFrame()
-        var representativeIntensity: Double? = null
-        for (zoom in listOf(10, 8, 6)) {
-            val candidate = representativeIntensityAtZoom(frame, location, zoom)
-            if (candidate != null) {
-                representativeIntensity = candidate
-                break
-            }
-        }
-        val intensity = representativeIntensity
-            ?: throw IOException("JMA radar tile coverage was insufficient")
+        val intensity = listOf(10, 8, 6).firstNotNullOfOrNull { zoom ->
+            representativeIntensityAtZoom(frame, location, zoom)
+        } ?: throw IOException("JMA radar tile coverage was insufficient")
         RadarPrecipitation(
             intensityLowerBoundMmPerHour = intensity,
             observedAtMillis = frame.validTime.toRadarEpochMillis(),
@@ -166,11 +154,8 @@ class JmaRadarClient(
         client: OkHttpClient = httpClient,
     ): List<RadarPixelSample>? {
         val position = location.radarTilePosition(zoom)
-        val radarUrl = frame.tileTemplate
-            .replace("{z}", zoom.toString())
-            .replace("{x}", position.tileX.toString())
-            .replace("{y}", position.tileY.toString())
-        val bitmap = fetchDecoded(radarUrl, AnalysisDecodeOptions(), client) ?: return null
+        val radarUrl = frame.tileUrl(zoom, position.tileX, position.tileY)
+        val bitmap = fetchDecoded(radarUrl, analysisDecodeOptions(), client) ?: return null
         val pixelX = position.pixelX(bitmap.width)
         val pixelY = position.pixelY(bitmap.height)
 
@@ -209,8 +194,8 @@ class JmaRadarClient(
 
 internal fun isBlankRadarTile(pixels: IntArray): Boolean = pixels.isNotEmpty() && pixels.all { it == 0 }
 
-private const val OBSERVATION_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json"
-private const val FORECAST_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json"
+private const val OBSERVATION_TARGET_TIMES_URL = "$JMA_BOSAI_URL/jmatile/data/nowc/targetTimes_N1.json"
+private const val FORECAST_TARGET_TIMES_URL = "$JMA_BOSAI_URL/jmatile/data/nowc/targetTimes_N2.json"
 private const val HRPNS = "hrpns"
 private val NOWCAST_ZOOMS = listOf(10, 8)
 private const val MAX_NOWCAST_STEPS = 12
@@ -219,15 +204,13 @@ private const val MAX_NOWCAST_STEPS = 12
 private fun List<RadarTargetTime>.preferHighResolution(): List<RadarTargetTime> =
     filter { HRPNS in it.elements }.ifEmpty { this }
 
-@Suppress("FunctionName")
-private fun DisplayDecodeOptions() = BitmapFactory.Options().apply {
+private fun displayDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
 }
 
 // Keep the JMA palette RGB for transparent pixels. Never draw this bitmap:
 // Android Canvas rejects non-premultiplied bitmaps.
-@Suppress("FunctionName")
-private fun AnalysisDecodeOptions() = BitmapFactory.Options().apply {
+private fun analysisDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
     inPremultiplied = false
     inScaled = false
