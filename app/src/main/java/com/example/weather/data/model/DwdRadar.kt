@@ -2,11 +2,6 @@ package com.example.weather.data.model
 
 import java.time.Instant
 import java.time.OffsetDateTime
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -106,7 +101,6 @@ private val DwdRadarSites = listOf(
 )
 
 private const val DwdRadarRangeKm = 150.0
-private const val EarthRadiusKm = 6371.0
 
 /**
  * Outside the composite the API returns 0 rather than an error, so this gate is what keeps a
@@ -125,12 +119,4 @@ fun WeatherLocation.radarProviderName(): String? = when {
     isInJapan() -> "気象庁"
     isCoveredByDwdRadar() -> "ドイツ気象局"
     else -> null
-}
-
-private fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-    val halfLat = Math.toRadians(lat2 - lat1) / 2
-    val halfLon = Math.toRadians(lon2 - lon1) / 2
-    val h = sin(halfLat).pow(2) +
-        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(halfLon).pow(2)
-    return 2 * EarthRadiusKm * asin(sqrt(h.coerceIn(0.0, 1.0)))
 }
