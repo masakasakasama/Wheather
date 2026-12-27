@@ -212,6 +212,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var regionalForecastJob: Job? = null
     private var visible = false
 
+    /** Last forecast of each recently shown place, newest last; memory only. */
+    private val recentSnapshots = ArrayDeque<WeatherSnapshot>()
+
     init {
         viewModelScope.launch {
             combine(
@@ -239,9 +242,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
-
-    /** Last forecast of each recently shown place, newest last; memory only. */
-    private val recentSnapshots = ArrayDeque<WeatherSnapshot>()
 
     private fun rememberRecentSnapshot(snapshot: WeatherSnapshot) {
         recentSnapshots.removeAll { it.location.sameForecastPlaceAs(snapshot.location) }
@@ -507,8 +507,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private fun refresh(location: WeatherLocation) {
         weatherRefreshJob?.cancel()
         val sequence = ++weatherRefreshSequence
+        // Not inside launch: started from another coroutine it may run later and wipe the caller's own message.
+        _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
         weatherRefreshJob = viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
             // Even with a pinned city open, a CURRENT widget can acquire a fresh foreground fix.
             launch { repository.refreshWidgets(refreshing = location) }
             repository.refresh(location)
