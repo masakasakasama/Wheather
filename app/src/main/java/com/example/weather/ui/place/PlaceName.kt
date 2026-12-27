@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.place
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue

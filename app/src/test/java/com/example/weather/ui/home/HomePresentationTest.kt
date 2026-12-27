@@ -69,15 +69,6 @@ class HomePresentationTest {
     }
 
     @Test
-    fun flagEmojiFromCountryCode() {
-        assertEquals("\uD83C\uDDE9\uD83C\uDDEA", HomePresentation.flagEmoji("DE"))
-        assertEquals("\uD83C\uDDEF\uD83C\uDDF5", HomePresentation.flagEmoji("jp"))
-        assertNull(HomePresentation.flagEmoji(null))
-        assertNull(HomePresentation.flagEmoji("DEU"))
-        assertNull(HomePresentation.flagEmoji("1A"))
-    }
-
-    @Test
     fun swipeNeedsQuarterWidthOrFling() {
         val width = 1000f
         val fling = 2000f

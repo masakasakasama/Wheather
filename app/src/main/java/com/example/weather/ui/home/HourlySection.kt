@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.data.model.CurrentCondition
 import com.example.weather.data.model.WeatherSnapshot
-import com.example.weather.ui.ForecastIcon
+import com.example.weather.ui.sky.ForecastIcon
 import java.time.LocalDateTime
 
 internal fun hourlyCellPixels(available: Int, minimum: Int): Int {

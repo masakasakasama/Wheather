@@ -1,6 +1,6 @@
 package com.example.weather.ui.home
 
-import com.example.weather.ui.nightAt
+import com.example.weather.ui.sky.nightAt
 import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals

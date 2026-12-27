@@ -18,11 +18,11 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.weather.AppServices
 import com.example.weather.data.model.forecastZoneId
-import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
 
 internal object SquareWidgetClock {
     val revision = longPreferencesKey("square_rollover_revision")

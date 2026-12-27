@@ -23,8 +23,8 @@ import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.weatherLabel
 import com.example.weather.data.model.weatherScene
-import com.example.weather.ui.ForecastIcon
-import com.example.weather.ui.isSnow
+import com.example.weather.ui.sky.ForecastIcon
+import com.example.weather.ui.sky.isSnow
 import java.time.LocalDate
 import java.time.LocalDateTime
 

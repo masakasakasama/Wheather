@@ -76,15 +76,6 @@ internal object HomePresentation {
 
     fun temperatureLabel(value: Double?): String = value?.roundToInt()?.let { "$it°" } ?: "--°"
 
-    /** "DE" → 🇩🇪 (two regional indicator symbols). Null for anything that is not a 2-letter code. */
-    fun flagEmoji(countryCode: String?): String? {
-        val code = countryCode?.trim()?.uppercase() ?: return null
-        if (code.length != 2 || code.any { it !in 'A'..'Z' }) return null
-        val first = Character.toChars(0x1F1E6 + (code[0] - 'A'))
-        val second = Character.toChars(0x1F1E6 + (code[1] - 'A'))
-        return String(first) + String(second)
-    }
-
     /**
      * Where a horizontal swipe on the home screen lands: +1 = next place (finger moved
      * left), -1 = previous place, 0 = snap back. A quarter-width drag or a fling counts.

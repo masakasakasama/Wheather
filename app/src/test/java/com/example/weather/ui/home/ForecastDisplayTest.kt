@@ -1,6 +1,6 @@
 package com.example.weather.ui.home
 
-import com.example.weather.ui.artIndex
+import com.example.weather.ui.sky.artIndex
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

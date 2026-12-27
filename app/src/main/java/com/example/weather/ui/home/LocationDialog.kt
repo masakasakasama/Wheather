@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.ui.WeatherUiState
-import com.example.weather.ui.displayWithRegion
+import com.example.weather.ui.place.displayWithRegion
 import com.example.weather.widget.WidgetConfigActivity
 
 @Composable

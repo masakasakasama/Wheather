@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.sky
 
 import android.content.Context
 import android.graphics.SurfaceTexture
@@ -37,6 +37,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.TextureView
 import com.example.weather.data.model.WeatherScene
+import com.example.weather.ui.place.Landmark
 import kotlin.math.roundToInt
 
 internal fun bufferSize(width: Int, height: Int): Pair<Int, Int> {

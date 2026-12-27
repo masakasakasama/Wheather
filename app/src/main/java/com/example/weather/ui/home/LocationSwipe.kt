@@ -18,10 +18,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.weather.data.model.WeatherLocation
-import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.sameSavedPlaceAs
-import com.example.weather.ui.Landmark
-import com.example.weather.ui.landmarkFor
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -97,15 +94,4 @@ internal fun Modifier.locationSwipeShift(offset: Animatable<Float, AnimationVect
     val value = offset.value
     translationX = value
     alpha = 1f - (abs(value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.7f
-}
-
-/** Older saved places can lack a country code. Resolve known cities by name and coordinates. */
-internal fun WeatherLocation.flagEmoji(): String? {
-    val code = when (landmarkFor(this)) {
-        Landmark.SYDNEY -> "AU"
-        Landmark.HEIDELBERG, Landmark.MUNICH -> "DE"
-        Landmark.TOKYO -> "JP"
-        Landmark.NONE -> countryCode?.takeIf { it.isNotBlank() } ?: if (isInJapan()) "JP" else null
-    }
-    return HomePresentation.flagEmoji(code)
 }

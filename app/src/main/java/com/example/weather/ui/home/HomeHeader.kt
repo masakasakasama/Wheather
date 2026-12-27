@@ -47,6 +47,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.ui.WeatherUiState
+import com.example.weather.ui.place.flagEmoji
 import kotlinx.coroutines.delay
 
 @Composable
@@ -96,7 +97,7 @@ private fun GermanyClock() {
     val label = HomePresentation.germanyTimeLabel(now)
     val description = "ドイツの現地時間 " + label.removePrefix("ドイツ ").replace("・", "、")
     Text(
-        "${HomePresentation.flagEmoji("DE")} $label",
+        "${flagEmoji("DE")} $label",
         Modifier.padding(bottom = 4.dp).semantics { contentDescription = description },
         color = HomeColors.Muted,
         fontSize = 12.sp,

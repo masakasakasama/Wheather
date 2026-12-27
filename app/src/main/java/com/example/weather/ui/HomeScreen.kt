@@ -2,6 +2,7 @@ package com.example.weather.ui
 
 import com.example.weather.data.model.ExpectedPrecipitation
 import com.example.weather.data.model.HourlyWeather
+import com.example.weather.data.model.PrecipitationSource
 import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.effectivePrecipitationSum
@@ -10,7 +11,6 @@ import com.example.weather.data.model.maxPrecipitationProbabilityFromNow
 import com.example.weather.data.model.nextExpectedPrecipitation
 import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.radarProviderName
-import com.example.weather.data.model.PrecipitationSource
 import com.example.weather.data.model.startOfHour
 import com.example.weather.data.model.zoneOrTokyo
 import java.time.Instant

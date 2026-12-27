@@ -1,8 +1,7 @@
-package com.example.weather.ui
+package com.example.weather.ui.place
 
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
-import com.example.weather.data.model.shortName
 
 internal enum class Landmark(val layer: Float) { NONE(0f), TOKYO(1f), HEIDELBERG(2f), SYDNEY(3f), MUNICH(4f) }
 
@@ -21,27 +20,4 @@ internal fun landmarkFor(place: WeatherLocation): Landmark {
             name in setOf("ミュンヘン", "ミュンヘン市", "munich", "münchen", "muenchen", "munchen") -> Landmark.MUNICH
         else -> Landmark.NONE
     }
-}
-
-// Keep the stored name and coordinates intact for selection, cache keys and search.
-internal fun WeatherLocation.displayCity(): String = when (landmarkFor(this)) {
-    Landmark.HEIDELBERG -> "Heidelberg"
-    Landmark.MUNICH -> "Munich"
-    Landmark.SYDNEY -> "Sydney"
-    else -> when (val city = shortName()) {
-        "マニラ" -> "Manila"
-        "ロンドン" -> "London"
-        "パリ" -> "Paris"
-        "ニューヨーク" -> "New York"
-        "ベルリン" -> "Berlin"
-        "フランクフルト" -> "Frankfurt"
-        "ワルシャワ" -> "Warsaw"
-        "ハノイ" -> "Hanoi"
-        else -> city
-    }
-}
-
-internal fun WeatherLocation.displayWithRegion(): String {
-    val city = displayCity()
-    return if (city == shortName()) name else city + name.removePrefix(shortName())
 }

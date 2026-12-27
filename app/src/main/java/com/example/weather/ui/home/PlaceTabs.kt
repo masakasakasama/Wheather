@@ -32,7 +32,8 @@ import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.data.model.shortName
-import com.example.weather.ui.rememberDisplayPlaceName
+import com.example.weather.ui.place.flagEmoji
+import com.example.weather.ui.place.rememberDisplayPlaceName
 
 @Composable
 internal fun PlaceTabs(places: List<WeatherLocation>, location: WeatherLocation, onSelect: (WeatherLocation) -> Unit) {

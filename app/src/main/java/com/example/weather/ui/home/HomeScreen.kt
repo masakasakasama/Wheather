@@ -43,10 +43,10 @@ import com.example.weather.data.model.currentCondition
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.showsRainRadar
 import com.example.weather.data.model.weatherScene
-import com.example.weather.ui.WeatherStage
 import com.example.weather.ui.WeatherUiState
-import com.example.weather.ui.landmarkFor
-import com.example.weather.ui.rememberDisplayPlaceName
+import com.example.weather.ui.place.landmarkFor
+import com.example.weather.ui.place.rememberDisplayPlaceName
+import com.example.weather.ui.sky.WeatherStage
 import kotlinx.coroutines.delay
 import java.time.Instant
 

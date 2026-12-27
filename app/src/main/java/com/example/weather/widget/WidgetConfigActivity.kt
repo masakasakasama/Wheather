@@ -38,7 +38,7 @@ import com.example.weather.data.cache.WidgetMode
 import com.example.weather.data.cache.WidgetSettings
 import com.example.weather.data.model.identityKey
 import com.example.weather.ui.WeatherTheme
-import com.example.weather.ui.displayWithRegion
+import com.example.weather.ui.place.displayWithRegion
 import com.example.weather.worker.WeatherRefreshWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch

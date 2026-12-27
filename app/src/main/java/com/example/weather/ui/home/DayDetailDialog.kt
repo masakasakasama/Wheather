@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.example.weather.data.model.DailyWeather
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.weatherLabel
-import com.example.weather.ui.ForecastIcon
+import com.example.weather.ui.sky.ForecastIcon
 import java.time.LocalDate
 import java.time.LocalDateTime
 

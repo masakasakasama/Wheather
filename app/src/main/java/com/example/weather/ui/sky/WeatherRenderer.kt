@@ -1,4 +1,4 @@
-package com.example.weather.ui
+package com.example.weather.ui.sky
 
 import android.content.res.Resources
 import android.graphics.BitmapFactory
@@ -58,6 +58,7 @@ import android.opengl.GLUtils
 import com.example.weather.R
 import com.example.weather.data.model.WeatherScene
 import com.example.weather.data.model.hasRain
+import com.example.weather.ui.place.Landmark
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer

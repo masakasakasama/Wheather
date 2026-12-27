@@ -20,7 +20,7 @@ import com.example.weather.data.api.JmaRegionalForecast
 import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.weatherScene
-import com.example.weather.ui.isSnow
+import com.example.weather.ui.sky.isSnow
 import java.time.Instant
 import java.time.LocalDateTime
 

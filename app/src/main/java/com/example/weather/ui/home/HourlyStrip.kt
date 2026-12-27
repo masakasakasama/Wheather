@@ -9,8 +9,8 @@ import com.example.weather.data.model.isSnowCode
 import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.startOfHour
 import com.example.weather.data.model.weatherScene
-import com.example.weather.ui.isSnow
-import com.example.weather.ui.nightAt
+import com.example.weather.ui.sky.isSnow
+import com.example.weather.ui.sky.nightAt
 import java.time.LocalDateTime
 
 internal data class HourlyColumn(
