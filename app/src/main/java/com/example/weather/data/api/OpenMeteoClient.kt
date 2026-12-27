@@ -2,13 +2,11 @@ package com.example.weather.data.api
 
 import com.example.weather.data.model.CurrentWeather
 import com.example.weather.data.model.DailyWeather
-import com.example.weather.data.model.GeocodingResponse
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.MinutelyWeather
 import com.example.weather.data.model.ModelTemperaturePoint
 import com.example.weather.data.model.ModelTemperatureSeries
 import com.example.weather.data.model.MultiModelTemperatureForecast
-import com.example.weather.data.model.OpenMeteoResponse
 import com.example.weather.data.model.TemperatureModelDefinition
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
@@ -17,7 +15,6 @@ import com.example.weather.data.model.identityKey
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.temperatureModelsFor
 import com.example.weather.data.model.toPeriodStart
-import com.example.weather.data.model.toWeatherLocation
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

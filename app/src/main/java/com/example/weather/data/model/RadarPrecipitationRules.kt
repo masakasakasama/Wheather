@@ -1,10 +1,17 @@
 package com.example.weather.data.model
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 internal const val RadarFreshnessMillis = 15 * 60 * 1000L
 private const val MinimumRecognizedRadarPixels = 5
 private const val MinimumWeakEchoPixels = 6
+
+@Serializable
+data class RadarPrecipitation(
+    val intensityLowerBoundMmPerHour: Double,
+    val observedAtMillis: Long,
+)
 
 data class RadarPixelSample(
     val dx: Int,

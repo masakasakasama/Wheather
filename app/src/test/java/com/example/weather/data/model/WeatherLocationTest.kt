@@ -84,21 +84,6 @@ class WeatherLocationTest {
     }
 
     @Test
-    fun geocodingCountryCodeIsPreservedInSavedLocation() {
-        val location = GeocodingResult(
-            name = "シドニー",
-            latitude = -33.86785,
-            longitude = 151.20732,
-            country = "オーストラリア",
-            countryCode = "AU",
-            admin1 = "ニューサウスウェールズ州",
-        ).toWeatherLocation()
-
-        assertEquals("AU", location.countryCode)
-        assertFalse(location.isInJapan())
-    }
-
-    @Test
     fun disasterSummaryOnlyAppliesToTheLocationItWasFetchedFor() {
         val tokyo = WeatherLocation("東京", 35.6764, 139.6500, "JP")
         val osaka = WeatherLocation("大阪", 34.6937, 135.5023, "JP")

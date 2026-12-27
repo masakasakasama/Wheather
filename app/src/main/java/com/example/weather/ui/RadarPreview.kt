@@ -41,7 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.AppServices
-import com.example.weather.data.model.RadarFrame
+import com.example.weather.data.api.RadarFrame
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.radarTilePosition

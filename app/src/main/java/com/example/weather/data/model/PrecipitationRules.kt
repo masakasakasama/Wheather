@@ -2,10 +2,7 @@ package com.example.weather.data.model
 
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-
-private val TOKYO_ZONE = ZoneId.of("Asia/Tokyo")
 
 data class ExpectedPrecipitation(
     val time: String,
@@ -141,6 +138,3 @@ fun WeatherSnapshot.maxPrecipitationProbabilityFromNow(
 
 private fun parseForecastTime(value: String): LocalDateTime? =
     runCatching { LocalDateTime.parse(value) }.getOrNull()
-
-fun WeatherSnapshot.forecastZoneId(): ZoneId =
-    runCatching { ZoneId.of(timezone) }.getOrDefault(TOKYO_ZONE)

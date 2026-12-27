@@ -2,7 +2,6 @@ package com.example.weather.data.api
 
 import com.example.weather.data.model.AirQuality
 import com.example.weather.data.model.HourlyAirQuality
-import com.example.weather.data.model.OpenMeteoAirQualityResponse
 import com.example.weather.data.model.WeatherLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

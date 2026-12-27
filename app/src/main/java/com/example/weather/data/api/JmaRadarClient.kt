@@ -2,13 +2,11 @@ package com.example.weather.data.api
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.example.weather.data.model.RadarFrame
 import com.example.weather.data.model.RadarNowcast
 import com.example.weather.data.model.RadarNowcastStep
 import com.example.weather.data.model.RadarObservation
 import com.example.weather.data.model.RadarPixelSample
 import com.example.weather.data.model.RadarPrecipitation
-import com.example.weather.data.model.RadarTargetTime
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.observedRadarEcho
