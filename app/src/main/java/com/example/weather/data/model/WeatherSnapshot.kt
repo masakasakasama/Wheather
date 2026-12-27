@@ -4,8 +4,6 @@ import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.ZoneId
 
-private val TOKYO_ZONE = ZoneId.of("Asia/Tokyo")
-
 @Serializable
 data class WeatherSnapshot(
     val location: WeatherLocation,
@@ -103,8 +101,7 @@ data class HourlyAirQuality(
     val uvIndex: Double? = null,
 )
 
-fun WeatherSnapshot.forecastZoneId(): ZoneId =
-    runCatching { ZoneId.of(timezone) }.getOrDefault(TOKYO_ZONE)
+fun WeatherSnapshot.forecastZoneId(): ZoneId = zoneOrTokyo(timezone)
 
 fun WeatherSnapshot.forecastDays(
     today: LocalDate = LocalDate.now(forecastZoneId()),

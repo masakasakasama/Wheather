@@ -135,6 +135,3 @@ fun WeatherSnapshot.maxPrecipitationProbabilityFromNow(
     }
     return (minutelyProbabilities + hourlyProbabilities).maxOrNull()
 }
-
-private fun parseForecastTime(value: String): LocalDateTime? =
-    runCatching { LocalDateTime.parse(value) }.getOrNull()

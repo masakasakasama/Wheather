@@ -3,6 +3,7 @@ package com.example.weather.data.api
 import com.example.weather.data.model.DisasterSummary
 import com.example.weather.data.model.TyphoonSummary
 import com.example.weather.data.model.WeatherLocation
+import com.example.weather.data.model.distanceKm
 import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.isInJapan
 import kotlinx.coroutines.Dispatchers
@@ -17,11 +18,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 class JmaDisasterClient(
     private val httpClient: OkHttpClient,
@@ -115,16 +111,7 @@ class JmaDisasterClient(
     }
 
     private fun nearestOffice(location: WeatherLocation): JmaOffice {
-        return Offices.minBy { it.distanceKm(location.latitude, location.longitude) }
-    }
-
-    private fun JmaOffice.distanceKm(latitude: Double, longitude: Double): Double {
-        val radius = 6371.0
-        val dLat = Math.toRadians(lat - latitude)
-        val dLon = Math.toRadians(lon - longitude)
-        val a = sin(dLat / 2).pow(2.0) +
-            cos(Math.toRadians(latitude)) * cos(Math.toRadians(lat)) * sin(dLon / 2).pow(2.0)
-        return radius * 2 * atan2(sqrt(a), sqrt(1 - a))
+        return Offices.minBy { distanceKm(location.latitude, location.longitude, it.lat, it.lon) }
     }
 
     private fun localWarningArea(office: JmaOffice, location: WeatherLocation): LocalWarningArea? {

@@ -1,11 +1,6 @@
 package com.example.weather.data.model
 
 import java.util.Locale
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * A place proposed by a typo-tolerant search (Photon / platform geocoder) when the
@@ -68,14 +63,9 @@ fun PlaceCandidate.toWeatherLocation(openMeteoMatches: List<WeatherLocation>): W
 
 fun japaneseCountryName(countryCode: String?): String? {
     val code = countryCode?.trim()?.takeIf { it.length == 2 } ?: return null
-    return Locale("", code.uppercase(Locale.ROOT)).getDisplayCountry(Locale.JAPAN)
+    // Unlike the deprecated Locale constructor, the builder throws on a malformed code.
+    val region = runCatching { Locale.Builder().setRegion(code.uppercase(Locale.ROOT)).build() }.getOrNull()
+        ?: return null
+    return region.getDisplayCountry(Locale.JAPAN)
         .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
-}
-
-fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-    val dLat = Math.toRadians(lat2 - lat1)
-    val dLon = Math.toRadians(lon2 - lon1)
-    val a = sin(dLat / 2).pow(2) +
-        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
-    return 2 * 6371.0 * asin(sqrt(a.coerceIn(0.0, 1.0)))
 }

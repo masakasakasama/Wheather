@@ -3,7 +3,9 @@ package com.example.weather.data.api
 import com.example.weather.data.model.AmedasObservationValue
 import com.example.weather.data.model.AmedasStation
 import com.example.weather.data.model.TemperatureObservation
+import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherLocation
+import com.example.weather.data.model.distanceKm
 import com.example.weather.data.model.isInJapan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -12,15 +14,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlin.math.abs
 import java.io.IOException
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 class JmaAmedasClient(
     private val httpClient: OkHttpClient,
@@ -48,7 +45,7 @@ class JmaAmedasClient(
         val ageMillis = nowMillis() - observedAtMillis
         if (ageMillis !in -MAX_CLOCK_SKEW_MILLIS..MAX_OBSERVATION_AGE_MILLIS) return@withContext null
 
-        val jst = observedAt.atZoneSameInstant(JAPAN_ZONE)
+        val jst = observedAt.atZoneSameInstant(TokyoZone)
         val mapUrl = "$MAP_BASE_URL/${jst.format(MAP_TIME_FORMAT)}.json"
         val observations = json.decodeFromString<Map<String, AmedasObservationValue>>(getText(mapUrl))
         val stations = stationTable()
@@ -77,12 +74,12 @@ class JmaAmedasClient(
             val station = stations[stationId] ?: return@mapNotNull null
             val latitude = station.lat.toCoordinate() ?: return@mapNotNull null
             val longitude = station.lon.toCoordinate() ?: return@mapNotNull null
-            val distanceKm = haversineKm(location.latitude, location.longitude, latitude, longitude)
+            val distanceKm = distanceKm(location.latitude, location.longitude, latitude, longitude)
             if (distanceKm > MAX_STATION_DISTANCE_KM) return@mapNotNull null
             // Temperature drops ~0.6°C per 100 m: a nearby station on a hill or in a valley
             // is not "the temperature here". Unknown heights fall back to distance only.
             if (locationElevationM != null && station.alt != null &&
-                kotlin.math.abs(station.alt - locationElevationM) > MAX_ELEVATION_DIFFERENCE_M
+                abs(station.alt - locationElevationM) > MAX_ELEVATION_DIFFERENCE_M
             ) {
                 return@mapNotNull null
             }
@@ -128,7 +125,6 @@ class JmaAmedasClient(
         private const val LATEST_TIME_URL = "https://www.jma.go.jp/bosai/amedas/data/latest_time.txt"
         private const val STATION_TABLE_URL = "https://www.jma.go.jp/bosai/amedas/const/amedastable.json"
         private const val MAP_BASE_URL = "https://www.jma.go.jp/bosai/amedas/data/map"
-        private val JAPAN_ZONE = ZoneId.of("Asia/Tokyo")
         private val MAP_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
     }
 }
@@ -137,12 +133,4 @@ private fun List<Double>.toCoordinate(): Double? {
     val degrees = getOrNull(0) ?: return null
     val minutes = getOrNull(1) ?: return null
     return degrees + minutes / 60.0
-}
-
-private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-    val latitudeDelta = Math.toRadians(lat2 - lat1)
-    val longitudeDelta = Math.toRadians(lon2 - lon1)
-    val a = sin(latitudeDelta / 2).pow(2) +
-        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(longitudeDelta / 2).pow(2)
-    return 2 * 6_371.0 * asin(sqrt(a))
 }

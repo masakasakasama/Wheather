@@ -1,5 +1,6 @@
 package com.example.weather.data.api
 
+import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.isInJapan
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -28,7 +28,6 @@ private const val JMA = "https://www.jma.go.jp/bosai/"
 private const val IssuedMaxAge = 13 * 60 * 60_000L // The regular overnight gap is 17:00 to 05:00.
 private const val OfficeCacheTime = 15 * 60_000L
 private const val AreaCacheTime = 24 * 60 * 60_000L
-internal val JmaForecastZone: ZoneId = ZoneId.of("Asia/Tokyo")
 
 data class JmaRegionalForecast(
     val areaCode: String,
@@ -122,7 +121,7 @@ internal fun parseJmaForecast(documents: JsonArray, areaCode: String, now: Long)
             val name = area["area"]?.obj()?.string("name")?.takeIf(String::isNotBlank) ?: return@firstNotNullOfOrNull null
             val daily = times.zip(area.array("weathers").orEmpty()).mapNotNull dayText@ { (time, weather) ->
                 val date = time.text()?.let { text -> runCatching {
-                    OffsetDateTime.parse(text).atZoneSameInstant(JmaForecastZone).toLocalDate()
+                    OffsetDateTime.parse(text).atZoneSameInstant(TokyoZone).toLocalDate()
                 }.getOrNull() } ?: return@dayText null
                 val text = weather.text()?.trim()?.takeIf(String::isNotEmpty) ?: return@dayText null
                 date to text // The published wording, including uncertainty and qualifiers, is unchanged.

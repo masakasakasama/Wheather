@@ -2,6 +2,7 @@ package com.example.weather.data.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class PlaceSuggestionsTest {
     private val heidelbergDe = PlaceCandidate("Heidelberg", "Heidelberg", 49.4093, 8.6937, "DE", "Baden-Württemberg")
@@ -46,5 +47,15 @@ class PlaceSuggestionsTest {
         val location = heidelbergDe.toWeatherLocation(openMeteo)
 
         assertEquals("Heidelberg (Baden-Württemberg / ドイツ)", location.name)
+    }
+
+    @Test
+    fun countryNameIsNullForMalformedCodesAndIgnoresCase() {
+        assertNull(japaneseCountryName("1!"))
+        assertNull(japaneseCountryName(""))
+        assertNull(japaneseCountryName(null))
+        assertEquals("不明な地域", japaneseCountryName("ZZ"))
+        assertEquals("ドイツ", japaneseCountryName("de"))
+        assertEquals("ドイツ", japaneseCountryName(" De "))
     }
 }

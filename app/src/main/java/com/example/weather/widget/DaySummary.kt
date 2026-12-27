@@ -2,9 +2,9 @@ package com.example.weather.widget
 
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.WeatherScene
+import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.weatherScene
 import java.time.LocalDate
-import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 internal data class HalfDay(val title: String, val condition: String, val range: String, val rain: String)
@@ -24,7 +24,7 @@ private fun condition(code: Int?) = when (weatherScene(code)) {
 // Hourly timestamps are local wall time at the forecast location.
 internal fun summarizeDay(hours: List<HourlyWeather>, date: LocalDate): List<HalfDay> {
     val byHalf = hours.mapNotNull { row ->
-        val at = runCatching { LocalDateTime.parse(row.time) }.getOrNull() ?: return@mapNotNull null
+        val at = parseForecastTime(row.time) ?: return@mapNotNull null
         if (at.toLocalDate() == date) (at.hour / 12) to row else null
     }.groupBy({ it.first }, { it.second })
     return listOf("午前", "午後").mapIndexed { index, title ->

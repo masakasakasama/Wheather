@@ -25,10 +25,12 @@ import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.freshRadarPrecipitation
+import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.radarProviderName
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.isRaining
 import com.example.weather.data.model.outlook
+import com.example.weather.data.model.startOfHour
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -214,14 +216,14 @@ class WeatherNotificationCenter(
         count: Int,
         snapshot: WeatherSnapshot,
     ): List<HourlyWeather> {
-        val now = LocalDateTime.now(snapshot.forecastZoneId()).withMinute(0).withSecond(0).withNano(0)
+        val now = LocalDateTime.now(snapshot.forecastZoneId()).startOfHour()
         return filter { hour ->
-            runCatching { !LocalDateTime.parse(hour.time).isBefore(now) }.getOrDefault(false)
+            parseForecastTime(hour.time)?.let { !it.isBefore(now) } == true
         }.take(count)
     }
 
     private fun formatDateHourLabel(time: String): String {
-        val parsed = runCatching { LocalDateTime.parse(time) }.getOrNull() ?: return "--"
+        val parsed = parseForecastTime(time) ?: return "--"
         val hour = parsed.hour
         val displayHour = when {
             hour == 0 -> 12

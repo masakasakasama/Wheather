@@ -19,8 +19,7 @@ fun WeatherSnapshot.showsRainRadar(
     // A dry observation overrules a "raining now" from the model or an older reading.
     val next = expected?.takeUnless { condition.rain == RainNow.DRY && it.isCurrent }
     val rainingNow = radarRaining || (condition.rain == RainNow.UNKNOWN && next?.isCurrent == true)
-    val rainSoon = next != null && runCatching {
-        !LocalDateTime.parse(next.time).isAfter(now.plusHours(RadarLookAheadHours))
-    }.getOrDefault(false)
+    val nextTime = next?.let { parseForecastTime(it.time) }
+    val rainSoon = nextTime != null && !nextTime.isAfter(now.plusHours(RadarLookAheadHours))
     return location.isInJapan() && (rainingNow || nowcastRain || rainSoon)
 }

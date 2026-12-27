@@ -83,8 +83,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherScene
 import com.example.weather.data.model.hasRain
+import com.example.weather.data.model.parseForecastTime
+import com.example.weather.data.model.startOfHour
 import com.example.weather.data.model.weatherScene
 import com.example.weather.widget.WidgetConfigActivity
 import androidx.compose.ui.platform.LocalDensity
@@ -103,7 +106,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.WeatherUiState
 import com.example.weather.data.api.JmaRegionalForecast
-import com.example.weather.data.api.JmaForecastZone
 import com.example.weather.data.model.CurrentCondition
 import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.DailyWeather
@@ -628,12 +630,12 @@ internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
 
 @Composable
 private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime, condition: CurrentCondition?) {
-    val hourStart = forecastTime.withMinute(0).withSecond(0).withNano(0)
+    val hourStart = forecastTime.startOfHour()
     val currentHourKey = snapshot.hourly.firstOrNull { hour ->
-        runCatching { LocalDateTime.parse(hour.time) == hourStart }.getOrDefault(false)
+        parseForecastTime(hour.time) == hourStart
     }?.time
     val hours = snapshot.hourly
-        .filter { hour -> runCatching { !LocalDateTime.parse(hour.time).isBefore(hourStart) }.getOrDefault(false) }
+        .filter { hour -> parseForecastTime(hour.time)?.let { !it.isBefore(hourStart) } == true }
         .take(24)
         .map { hour ->
             // Keep the observed temperature separate from model condition codes. Radar measures intensity, not phase.
@@ -758,12 +760,12 @@ private fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime
 
 @Composable
 private fun OfficialRegionalSection(forecast: JmaRegionalForecast, nowMillis: Long) {
-    val localToday = Instant.ofEpochMilli(nowMillis).atZone(JmaForecastZone).toLocalDate()
+    val localToday = Instant.ofEpochMilli(nowMillis).atZone(TokyoZone).toLocalDate()
     val days = listOf("今日" to localToday, "明日" to localToday.plusDays(1)).mapNotNull { (label, date) ->
         forecast.weatherByDate[date]?.let { label to it }
     }
     if (days.isEmpty()) return
-    val issued = Instant.ofEpochMilli(forecast.issuedAtMillis).atZone(JmaForecastZone)
+    val issued = Instant.ofEpochMilli(forecast.issuedAtMillis).atZone(TokyoZone)
         .format(DateTimeFormatter.ofPattern("M/d H:mm"))
     val uriHandler = LocalUriHandler.current
     SectionCard {
@@ -1243,10 +1245,10 @@ private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boo
 }
 
 /** "0:00" is ambiguous in a 24h strip; show the date there instead. */
-private fun hourLabel(value: String): String = runCatching {
-    val time = LocalDateTime.parse(value)
-    if (time.hour == 0) time.format(DateTimeFormatter.ofPattern("M/d")) else time.format(DateTimeFormatter.ofPattern("H:mm"))
-}.getOrElse { value.takeLast(5) }
+private fun hourLabel(value: String): String {
+    val time = parseForecastTime(value) ?: return value.takeLast(5)
+    return if (time.hour == 0) time.format(DateTimeFormatter.ofPattern("M/d")) else time.format(DateTimeFormatter.ofPattern("H:mm"))
+}
 
 private fun radarClockText(millis: Long, snapshot: WeatherSnapshot): String =
     Instant.ofEpochMilli(millis).atZone(snapshot.forecastZoneId()).format(DateTimeFormatter.ofPattern("H:mm"))

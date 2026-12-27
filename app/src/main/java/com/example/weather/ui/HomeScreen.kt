@@ -5,18 +5,21 @@ import com.example.weather.WeatherUiState
 import com.example.weather.data.model.ExpectedPrecipitation
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.NotificationSettings
+import com.example.weather.data.model.TokyoZone
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.effectivePrecipitationSum
 import com.example.weather.data.model.intensityLabel
 import com.example.weather.data.model.maxPrecipitationProbabilityFromNow
 import com.example.weather.data.model.nextExpectedPrecipitation
+import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.radarProviderName
 import com.example.weather.data.model.PrecipitationSource
+import com.example.weather.data.model.startOfHour
+import com.example.weather.data.model.zoneOrTokyo
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -51,13 +54,13 @@ fun HomeScreen(
 }
 
 fun List<HourlyWeather>.nextHours(count: Int, timezone: String = "Asia/Tokyo"): List<HourlyWeather> {
-    val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
-    val now = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0)
-    return filter { hour -> runCatching { !LocalDateTime.parse(hour.time).isBefore(now) }.getOrDefault(false) }.take(count)
+    val zone = zoneOrTokyo(timezone)
+    val now = LocalDateTime.now(zone).startOfHour()
+    return filter { hour -> parseForecastTime(hour.time)?.let { !it.isBefore(now) } == true }.take(count)
 }
 
 fun List<HourlyWeather>.forDate(date: String): List<HourlyWeather> = filter { hour ->
-    runCatching { LocalDateTime.parse(hour.time).toLocalDate().toString() == date }.getOrDefault(false)
+    parseForecastTime(hour.time)?.toLocalDate()?.toString() == date
 }
 
 fun expectedPrecipitationText(snapshot: WeatherSnapshot, expected: ExpectedPrecipitation): String {
@@ -88,7 +91,7 @@ fun nextRainText(snapshot: WeatherSnapshot): String {
 }
 
 fun formatHourMinute(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis)
-    .atZone(ZoneId.of("Asia/Tokyo"))
+    .atZone(TokyoZone)
     .format(DateTimeFormatter.ofPattern("HH:mm"))
 
 fun formatDateShort(date: String): String = runCatching {
@@ -96,7 +99,7 @@ fun formatDateShort(date: String): String = runCatching {
 }.getOrDefault(date)
 
 fun formatDateMinuteLabel(time: String): String {
-    val parsed = runCatching { LocalDateTime.parse(time) }.getOrNull() ?: return "--"
+    val parsed = parseForecastTime(time) ?: return "--"
     val displayHour = when {
         parsed.hour == 0 -> 12
         parsed.hour > 12 -> parsed.hour - 12

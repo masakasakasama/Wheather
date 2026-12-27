@@ -1,7 +1,6 @@
 package com.example.weather.data.model
 
 import java.time.Instant
-import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 enum class RainNow { RAINING, DRY, UNKNOWN }
@@ -77,7 +76,7 @@ fun WeatherSnapshot.reconcileCurrentHourWithRadar(nowMillis: Long): WeatherSnaps
     val localHourStart = hourStart.toLocalDateTime()
     fun updateCurrentHour(change: (HourlyWeather) -> HourlyWeather) = copy(
         hourly = hourly.map { hour ->
-            if (runCatching { LocalDateTime.parse(hour.time) == localHourStart }.getOrDefault(false)) change(hour) else hour
+            if (parseForecastTime(hour.time) == localHourStart) change(hour) else hour
         },
     )
 

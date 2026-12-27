@@ -11,6 +11,7 @@ import com.example.weather.data.model.TemperatureForecastMetadata
 import com.example.weather.data.model.TemperatureObservation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastAreaKey
+import com.example.weather.data.model.zoneOrTokyo
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -33,7 +34,7 @@ class TemperatureConsensusEngine(
         previousAccuracyState: TemperatureAccuracyState,
     ): TemperatureConsensusResult {
         val now = nowMillis()
-        val zone = runCatching { ZoneId.of(base.timezone) }.getOrDefault(ZoneId.of("Asia/Tokyo"))
+        val zone = zoneOrTokyo(base.timezone)
         val verificationKey = observation?.stationId ?: base.location.forecastAreaKey()
         val evaluatedState = evaluatePending(previousAccuracyState, observation)
         val modelMaps = modelForecast?.models.orEmpty().associateWith { series ->

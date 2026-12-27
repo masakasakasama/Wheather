@@ -33,12 +33,12 @@ data class DayForecastPresentation(
 fun WeatherSnapshot.applyConsumerForecastProjection(
     now: LocalDateTime = LocalDateTime.now(forecastZoneId()),
 ): WeatherSnapshot {
-    val currentHour = now.withMinute(0).withSecond(0).withNano(0)
+    val currentHour = now.startOfHour()
     val futureHourly = hourly.filter { hour ->
-        runCatching { !LocalDateTime.parse(hour.time).isBefore(currentHour) }.getOrDefault(false)
+        parseForecastTime(hour.time)?.let { !it.isBefore(currentHour) } == true
     }
     val futureMinutely = minutely15.filter { minute ->
-        runCatching { LocalDateTime.parse(minute.time).plusMinutes(15).isAfter(now) }.getOrDefault(false)
+        parseForecastTime(minute.time)?.plusMinutes(15)?.isAfter(now) == true
     }
     val base = copy(hourly = futureHourly, minutely15 = futureMinutely)
         .reconcileCurrentHourWithRadar(now.atZone(forecastZoneId()).toInstant().toEpochMilli())
@@ -66,13 +66,13 @@ fun WeatherSnapshot.presentationForDay(
     val targetDate = runCatching { LocalDate.parse(day.date) }.getOrNull()
     val allHours = hourly
         .mapNotNull { hour ->
-            runCatching { LocalDateTime.parse(hour.time) }.getOrNull()?.let { it to hour }
+            parseForecastTime(hour.time)?.let { it to hour }
         }
         .filter { (time) -> targetDate == null || time.toLocalDate() == targetDate }
         .sortedBy { (time) -> time }
 
     val isToday = targetDate != null && targetDate == now.toLocalDate()
-    val currentHour = now.withMinute(0).withSecond(0).withNano(0)
+    val currentHour = now.startOfHour()
     val relevantPairs = if (isToday) {
         allHours.filter { (time) -> !time.isBefore(currentHour) }
             .ifEmpty { allHours.takeLast(1) }

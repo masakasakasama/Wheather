@@ -3,13 +3,14 @@ package com.example.weather.ui
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.isRainCode
 import com.example.weather.data.model.isSnowCode
+import com.example.weather.data.model.parseForecastTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** Only forecast codes, never a temperature or a radar echo, identify the precipitation type. */
 internal fun rainSnowSummary(hours: List<HourlyWeather>, day: LocalDate, now: LocalDateTime): String? {
     val types = hours.mapNotNull { hour ->
-        val time = runCatching { LocalDateTime.parse(hour.time) }.getOrNull() ?: return@mapNotNull null
+        val time = parseForecastTime(hour.time) ?: return@mapNotNull null
         if (time.toLocalDate() != day || time.isBefore(now)) return@mapNotNull null
         val isSnow = when {
             isRainCode(hour.weatherCode) -> false

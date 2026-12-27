@@ -7,7 +7,6 @@ import java.time.format.DateTimeFormatter
 internal const val LIVE_RADAR_INTERVAL_MILLIS = 5 * 60_000L
 private const val LIVE_RADAR_FRESH_MILLIS = 10 * 60_000L
 private val observationClock = DateTimeFormatter.ofPattern("HH:mm")
-private val TokyoClockZone = ZoneId.of("Asia/Tokyo")
 private val BerlinClockZone = ZoneId.of("Europe/Berlin")
 
 enum class RadarEcho { AT_POINT, NEARBY, NOT_DETECTED }
@@ -22,7 +21,7 @@ data class RadarObservation(
     fun isFresh(nowMillis: Long): Boolean =
         observedAtMillis > 0 && nowMillis - observedAtMillis in 0..LIVE_RADAR_FRESH_MILLIS
 
-    fun clockText(zone: ZoneId = TokyoClockZone): String =
+    fun clockText(zone: ZoneId = TokyoZone): String =
         observationClock.withZone(zone).format(Instant.ofEpochMilli(observedAtMillis))
 }
 
@@ -34,7 +33,7 @@ data class LiveRadar(
     fun statusText(nowMillis: Long): String {
         val observed = observation
         val provider = location.radarProviderName().orEmpty()
-        val zone = if (location.isInJapan()) TokyoClockZone else BerlinClockZone
+        val zone = if (location.isInJapan()) TokyoZone else BerlinClockZone
         return when {
             observed == null && !failed -> "${provider}レーダーを確認中"
             observed == null -> "レーダー観測を取得できません"
