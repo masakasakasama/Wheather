@@ -111,9 +111,9 @@ class JmaAmedasClient(
         internal const val MAX_OBSERVATION_AGE_MILLIS = 20 * 60 * 1000L
         private const val MAX_CLOCK_SKEW_MILLIS = 5 * 60 * 1000L
         private const val NORMAL_QUALITY_CODE = 0
-        private const val LATEST_TIME_URL = "https://www.jma.go.jp/bosai/amedas/data/latest_time.txt"
-        private const val STATION_TABLE_URL = "https://www.jma.go.jp/bosai/amedas/const/amedastable.json"
-        private const val MAP_BASE_URL = "https://www.jma.go.jp/bosai/amedas/data/map"
+        private const val LATEST_TIME_URL = "$JMA_BOSAI_URL/amedas/data/latest_time.txt"
+        private const val STATION_TABLE_URL = "$JMA_BOSAI_URL/amedas/const/amedastable.json"
+        private const val MAP_BASE_URL = "$JMA_BOSAI_URL/amedas/data/map"
         private val MAP_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
     }
 }

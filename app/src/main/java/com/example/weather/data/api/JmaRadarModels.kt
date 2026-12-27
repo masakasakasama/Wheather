@@ -13,4 +13,9 @@ data class RadarFrame(
     val baseTime: String,
     val validTime: String,
     val tileTemplate: String,
-)
+) {
+    internal fun tileUrl(zoom: Int, x: Int, y: Int): String = tileTemplate
+        .replace("{z}", zoom.toString())
+        .replace("{x}", x.toString())
+        .replace("{y}", y.toString())
+}

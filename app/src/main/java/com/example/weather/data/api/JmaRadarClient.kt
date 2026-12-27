@@ -111,11 +111,11 @@ class JmaRadarClient(
     private fun frameOf(baseTime: String, validTime: String) = RadarFrame(
         baseTime = baseTime,
         validTime = validTime,
-        tileTemplate = "https://www.jma.go.jp/bosai/jmatile/data/nowc/$baseTime/none/$validTime/surf/hrpns/{z}/{x}/{y}.png",
+        tileTemplate = "$JMA_BOSAI_URL/jmatile/data/nowc/$baseTime/none/$validTime/surf/hrpns/{z}/{x}/{y}.png",
     )
 
     /** Bitmap for on-screen display (premultiplied, drawable on a Canvas). */
-    suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, DisplayDecodeOptions())
+    suspend fun fetchBitmap(url: String): Bitmap? = fetchDecoded(url, displayDecodeOptions())
 
     private suspend fun fetchDecoded(
         url: String, options: BitmapFactory.Options, client: OkHttpClient = httpClient,
@@ -154,11 +154,8 @@ class JmaRadarClient(
         client: OkHttpClient = httpClient,
     ): List<RadarPixelSample>? {
         val position = location.radarTilePosition(zoom)
-        val radarUrl = frame.tileTemplate
-            .replace("{z}", zoom.toString())
-            .replace("{x}", position.tileX.toString())
-            .replace("{y}", position.tileY.toString())
-        val bitmap = fetchDecoded(radarUrl, AnalysisDecodeOptions(), client) ?: return null
+        val radarUrl = frame.tileUrl(zoom, position.tileX, position.tileY)
+        val bitmap = fetchDecoded(radarUrl, analysisDecodeOptions(), client) ?: return null
         val pixelX = position.pixelX(bitmap.width)
         val pixelY = position.pixelY(bitmap.height)
 
@@ -197,8 +194,8 @@ class JmaRadarClient(
 
 internal fun isBlankRadarTile(pixels: IntArray): Boolean = pixels.isNotEmpty() && pixels.all { it == 0 }
 
-private const val OBSERVATION_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json"
-private const val FORECAST_TARGET_TIMES_URL = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json"
+private const val OBSERVATION_TARGET_TIMES_URL = "$JMA_BOSAI_URL/jmatile/data/nowc/targetTimes_N1.json"
+private const val FORECAST_TARGET_TIMES_URL = "$JMA_BOSAI_URL/jmatile/data/nowc/targetTimes_N2.json"
 private const val HRPNS = "hrpns"
 private val NOWCAST_ZOOMS = listOf(10, 8)
 private const val MAX_NOWCAST_STEPS = 12
@@ -207,15 +204,13 @@ private const val MAX_NOWCAST_STEPS = 12
 private fun List<RadarTargetTime>.preferHighResolution(): List<RadarTargetTime> =
     filter { HRPNS in it.elements }.ifEmpty { this }
 
-@Suppress("FunctionName")
-private fun DisplayDecodeOptions() = BitmapFactory.Options().apply {
+private fun displayDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
 }
 
 // Keep the JMA palette RGB for transparent pixels. Never draw this bitmap:
 // Android Canvas rejects non-premultiplied bitmaps.
-@Suppress("FunctionName")
-private fun AnalysisDecodeOptions() = BitmapFactory.Options().apply {
+private fun analysisDecodeOptions() = BitmapFactory.Options().apply {
     inPreferredConfig = Bitmap.Config.ARGB_8888
     inPremultiplied = false
     inScaled = false
