@@ -298,126 +298,22 @@ GitHub Actionsでdebug APKをビルドし、`latest-debug` Releaseへ上書き�
   - debug署名キーをGitHub Actions cacheとRelease asset `PersonalWeather-debug-signing-key.keystore` で再利用。
   - `VERSION_CODE` / `VERSION_NAME` 注入。
 
-## 変更ファイル
-
-### プロジェクト・ビルド
-
-- `settings.gradle.kts`
-- `build.gradle.kts`
-- `gradle.properties`
-- `gradle/libs.versions.toml`
-- `app/build.gradle.kts`
-- `.gitignore`
-- `.github/workflows/build-apk.yml`
-- `app/src/main/res/xml/file_paths.xml`
-
-### Android設定・リソース
-
-- `app/src/main/AndroidManifest.xml`
-- `app/src/main/res/values/strings.xml`
-- `app/src/main/res/values/styles.xml`
-- `app/src/main/res/drawable/ic_launcher.xml`
-- `app/src/main/res/layout/weather_widget_loading.xml`
-- `app/src/main/res/layout/weather_widget_square_preview.xml`
-- `app/src/main/res/xml/weather_widget_info.xml`
-- `app/src/main/res/xml/weather_widget_square_info.xml`
-
-### アプリ基盤
-
-- `app/src/main/java/com/example/weather/WeatherApplication.kt`
-- `app/src/main/java/com/example/weather/AppServices.kt`
-- `app/src/main/java/com/example/weather/MainActivity.kt`
-
-### data
-
-- `app/src/main/java/com/example/weather/data/api/OpenMeteoClient.kt`
-- `app/src/main/java/com/example/weather/data/api/JmaAmedasClient.kt`
-- `app/src/main/java/com/example/weather/data/api/AirQualityClient.kt`
-- `app/src/main/java/com/example/weather/data/api/AppUpdateClient.kt`
-- `app/src/main/java/com/example/weather/data/api/JmaRadarClient.kt`
-- `app/src/main/java/com/example/weather/data/api/JmaDisasterClient.kt`
-- `app/src/main/java/com/example/weather/data/cache/WeatherCache.kt`
-- `app/src/main/java/com/example/weather/data/model/WeatherModels.kt`
-- `app/src/main/java/com/example/weather/data/model/TemperatureModels.kt`
-- `app/src/main/java/com/example/weather/data/model/RadarTime.kt`
-- `app/src/main/java/com/example/weather/data/model/PrecipitationRules.kt`
-- `app/src/main/java/com/example/weather/data/model/AppUpdateModels.kt`
-- `app/src/main/java/com/example/weather/data/model/DisasterModels.kt`
-- `app/src/main/java/com/example/weather/data/repository/WeatherRepository.kt`
-- `app/src/main/java/com/example/weather/data/repository/TemperatureConsensusEngine.kt`
-
-### location / worker / widget
-
-- `app/src/main/java/com/example/weather/location/LocationProvider.kt`
-- `app/src/main/java/com/example/weather/worker/WeatherRefreshWorker.kt`
-- `app/src/main/java/com/example/weather/notification/WeatherNotificationCenter.kt`
-- `app/src/main/java/com/example/weather/widget/WeatherWidget.kt`
-- `app/src/main/java/com/example/weather/update/AppUpdateInstaller.kt`
-
-### UI
-
-- `app/src/main/java/com/example/weather/ui/HomeScreen.kt`
-- `app/src/main/java/com/example/weather/ui/RadarScreen.kt`
-- `app/src/main/java/com/example/weather/ui/HourlyScreen.kt`
-- `app/src/main/java/com/example/weather/ui/WeeklyScreen.kt`
-- `app/src/test/java/com/example/weather/data/model/PrecipitationRulesTest.kt`
-- `app/src/test/java/com/example/weather/ForegroundRefreshTimingTest.kt`
-- `app/src/test/java/com/example/weather/data/api/JmaAmedasClientTest.kt`
-- `app/src/test/java/com/example/weather/data/api/JmaDisasterClientTest.kt`
-- `app/src/test/java/com/example/weather/data/api/JmaRadarClientTest.kt`
-- `app/src/test/java/com/example/weather/data/model/CurrentTemperatureSourceTest.kt`
-- `app/src/test/java/com/example/weather/data/model/RadarPrecipitationRulesTest.kt`
-- `app/src/test/java/com/example/weather/data/model/RadarTimeTest.kt`
-- `app/src/test/java/com/example/weather/data/model/WeatherLocationTest.kt`
-- `app/src/test/java/com/example/weather/data/repository/TemperatureConsensusEngineTest.kt`
-
-### ドキュメント
-
-- `README.md`
-- `handoff.md`
-
 ## 未解決課題
 
-- Pixel API 34エミュレータでは上書きインストール、表示、通信を確認済み。今回のAPKは物理Galaxyでの最終確認が必要。
-- 端末内のモデル誤差重みは初回時点では未学習。選択地点で1時間以上前に保存した予報と後日のアメダス実況が各モデル3標本以上たまってから適用される。
-- 現在気温は秒単位のライブ値ではない。アメダス発表とアプリ再取得は約10分間隔で、20分超の観測は実況扱いしない。
-- 雨雲レーダーはMVP。
-  - 気象庁タイル仕様変更に弱い。
-  - パン/ズームはボタン式で最低限。ピンチズーム、慣性スクロール、スムーズな地図操作は未実装。
-  - 地図タイル利用ポリシーは公開配布前に再確認が必要。
-- 重要気象情報はMVP。
-  - 警報・注意報の地点判定は府県予報区レベルの近似。
-  - 日本の地点だけが対象。台風は一覧表示のみで、海外のサイクロン、進路図、暴風域確率、詳細諸元は未実装。
-- Widgetのサイズ別レイアウトはMVP。実機ホーム画面での詰め調整が必要。
-- 通知はAndroid 13以降でユーザーが通知許可を拒否すると動作しない。
-- 空気質はOpen-Meteo経由のCAMS系モデル値。観測局の実測値そのものではない。
-- 通信失敗時のUXは最低限。状態別のより細かい表示は未実装。
-- Play Store向けrelease署名APKは未作成。
-- Play Store外APKのため、完全サイレント更新は不可。Androidのインストール確認画面は必ず表示される。
-- debug署名キーは上書き更新を安定させるためRelease assetにもバックアップしている。長期運用ではrelease署名キーをGitHub Secretsで管理する方が安全。
+- 実機での確認が追いついていない（下の一覧）。CIで見ているのはビルドと単体テストだけ。
+- 弱い雨・雪を見逃すことがある。ドイツのレーダー判定は1日分の雨量計だけで調整した。
+- 日本・ドイツ周辺以外は観測がなく、「今降っているか」も予報モデル頼み。
+- 気温の重みは、選択地点で1時間以上前に保存した予報と後日のアメダス実況が各モデル3標本以上たまるまで効かない。
+- 警報・注意報の地点判定は府県予報区レベルの近似。台風は一覧だけで、進路図などは未実装。
+- 雨雲の地図は「広域／詳細」の切り替えだけで、ピンチズームとドラッグ移動は未実装。
+- 地図の下地はOpenStreetMapの公開サーバー。公開配布の前に提供元を替える必要がある。
+- 配布APKはdebug署名。署名鍵のバックアップはRelease assetにあり、長期運用ではrelease署名の鍵をGitHub Secretsで管理するほうが安全。
 
-## 次にやること
+## 実機で確認すること
 
-1. GitHub Actionsのビルド結果を確認する。
-2. Androidスマホで `latest-debug` ReleaseからAPKを直接インストールして動作確認する。
-3. 実機で以下を確認する。
-   - 初回位置情報許可。
-   - Android 13以降の通知許可。
-   - 許可なし時の東京駅フォールバック。
-   - Open-Meteo更新。
-   - ホームの48時間カードの時刻・降水バー・降水確率・降水量が一致すること。
-   - 今日の判断カードの傘・洗濯・服装・外出注意が、降水確率・雨量・湿度・UV・AQIに応じて自然に変わること。
-   - 時間画面のグラフとカードの時刻が横スクロール位置で一致すること。
-   - 地点検索、保存、並べ替え、削除。
-   - 海外地点で日本の警報・台風・アメダス・雨雲レーダーが混在しないこと。
-   - 起動時アップデート確認。
-   - 更新ダイアログからAPKインストール画面が開くこと。
-   - 週間カード詳細。
-   - ウィジェット追加と更新。
-   - バックグラウンド更新時の雨通知・重要気象情報通知。
-   - 通知設定の保存と、設定値が通知判定に反映されること。
-   - 雨雲レーダー取得失敗時の表示。
-   - 雨雲レーダーのズーム、上下左右移動、現在地へ戻る操作。
-4. 実機で崩れた箇所をlogcatとスクリーンショットで修正する。
-5. 雨雲レーダーのピンチズームとドラッグ移動を改善する。
-6. 必要ならrelease署名APKとGitHub Releases配布に切り替える。
+- 初回の位置情報の許可。断ったときに理由と「東京駅を表示します」が出て、消えないこと。
+- 左右スワイプでの地点切り替え、縦スクロールや横スクロール行との干渉、国旗の表示。
+- 雨のときだけ雨雲レーダーが出ること。背景・「今」列・レーダーの判断が揃っていること。
+- 朝の傘通知（アラームの5分後）、雨の接近通知、重要な気象情報の通知。
+- ウィジェット3種の大きさと文字の収まり、現在地／拠点の切り替え、18時以降の表示。
+- 起動時の更新ダイアログからAPKのインストール画面が開くこと。
