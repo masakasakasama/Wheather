@@ -12,6 +12,7 @@ import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.hasRainRadar
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
+import com.example.weather.data.model.sameForecastPlaceAs
 
 internal data class WeatherUiState(
     val snapshot: WeatherSnapshot? = null,
@@ -39,6 +40,10 @@ internal data class WeatherUiState(
     val isDeviceLocationUnverified: Boolean
         get() = selectedLocation.isDeviceLocation() && selectedLocation != verifiedLocation
 
+    /** The shown forecast is of where the device was, not of the selected position. */
+    val showsPreviousPlace: Boolean
+        get() = snapshot != null && !snapshot.location.sameForecastPlaceAs(selectedLocation)
+
     internal fun regionalForecastTarget(): WeatherLocation? =
         radarTarget()?.takeIf { it.isInJapan() }?.takeUnless { it.isDeviceLocation() && approximate }
 
@@ -50,6 +55,7 @@ internal data class WeatherUiState(
         selectionLoaded && it.hasRainRadar() && (!it.isDeviceLocation() || it == verifiedLocation)
     }
 
+    /** Null while another place's forecast is shown, so the two are never mixed. */
     internal fun readingForSelectedLocation(): LiveRadar? =
-        liveRadar?.takeIf { it.location == radarTarget() }
+        liveRadar?.takeIf { !showsPreviousPlace && it.location == radarTarget() }
 }

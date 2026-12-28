@@ -4,8 +4,11 @@ import com.example.weather.data.model.CurrentTemperatureKind
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.hasFreshObservation
+import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.isInJapan
+import com.example.weather.data.model.isStale
 import com.example.weather.data.model.parseForecastTime
+import com.example.weather.ui.WeatherUiState
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -25,14 +28,58 @@ internal fun hourLabel(value: String): String {
 internal fun zoneClockText(millis: Long, snapshot: WeatherSnapshot): String =
     Instant.ofEpochMilli(millis).atZone(snapshot.forecastZoneId()).format(ClockFormat)
 
-internal fun freshnessText(value: Long?): String {
+internal fun freshnessText(value: Long?, nowMillis: Long = System.currentTimeMillis()): String {
     if (value == null) return "--"
-    val minutes = ((System.currentTimeMillis() - value).coerceAtLeast(0L) / 60_000L)
+    val minutes = ((nowMillis - value).coerceAtLeast(0L) / 60_000L)
     return when {
         minutes < 1 -> "たった今"
         minutes < 60 -> "${minutes}分前"
-        else -> "${minutes / 60}時間前"
+        minutes < 48 * 60 -> "${minutes / 60}時間前"
+        else -> "${minutes / (24 * 60)}日前"
     }
+}
+
+/** "3時間前に取得した予報", for places that must not read as a current forecast. */
+internal fun fetchedForecastText(updatedAtMillis: Long, nowMillis: Long): String {
+    val age = freshnessText(updatedAtMillis, nowMillis)
+    return if (age == "たった今") "${age}取得した予報" else "${age}に取得した予報"
+}
+
+/** The header's one status line; [old] highlights a forecast that is not current. */
+internal data class HeaderStatus(val text: String, val old: Boolean = false)
+
+internal fun headerStatus(state: WeatherUiState, nowMillis: Long): HeaderStatus {
+    val snapshot = state.snapshot
+    val age = freshnessText(snapshot?.updatedAtMillis, nowMillis)
+    val current = if (state.selectedLocation.isDeviceLocation() && state.approximate) {
+        "おおよその位置・天気 $age"
+    } else {
+        "天気更新 $age"
+    }
+    if (snapshot == null) {
+        return HeaderStatus(
+            when {
+                state.isLocating -> "現在地を確認中…"
+                state.isDeviceLocationUnverified -> "現在地を取得できません"
+                state.isRefreshing -> "更新中…"
+                else -> current
+            },
+        )
+    }
+    val stale = snapshot.isStale(nowMillis)
+    val lead = when {
+        stale -> "古い予報 $age"
+        // The place title already says 前回の地点.
+        state.showsPreviousPlace -> "前回の予報 $age"
+        else -> current
+    }
+    val activity = when {
+        state.isLocating -> "測位中…"
+        state.isDeviceLocationUnverified -> "現在地不明"
+        state.isRefreshing -> "更新中…"
+        else -> null
+    }
+    return HeaderStatus(listOfNotNull(lead, activity).joinToString("・"), state.showsPreviousPlace || stale)
 }
 
 internal fun formatNumber(value: Double): String = if (abs(value - value.roundToInt()) < 0.05) {

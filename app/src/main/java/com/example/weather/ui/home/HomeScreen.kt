@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weather.data.model.DailyWeather
 import com.example.weather.data.model.DisasterSummary
+import com.example.weather.data.model.agedTo
 import com.example.weather.data.model.appliesTo
 import com.example.weather.data.model.currentCondition
 import com.example.weather.data.model.forecastZoneId
+import com.example.weather.data.model.isStale
 import com.example.weather.data.model.showsRainRadar
 import com.example.weather.data.model.weatherScene
 import com.example.weather.ui.WeatherUiState
@@ -55,7 +57,6 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
     var showLocations by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var selectedDay by remember(state.selectedLocation) { mutableStateOf<DailyWeather?>(null) }
-    val snapshot = state.snapshot
     val location = state.selectedLocation
     val placeName = headerPlaceName(state)
 
@@ -63,6 +64,11 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
     // display cutout and gesture/navigation bar.
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val nowMillis = rememberNowMillis()
+    // Everything below draws this one: an old forecast must not keep its old "now".
+    val snapshot = remember(state.snapshot, nowMillis / 60_000) { state.snapshot?.agedTo(nowMillis) }
+    val fetchedText = snapshot
+        ?.takeIf { it.isStale(nowMillis) || state.showsPreviousPlace }
+        ?.let { fetchedForecastText(it.updatedAtMillis, nowMillis) }
     val forecastTime = snapshot?.let { Instant.ofEpochMilli(nowMillis).atZone(it.forecastZoneId()).toLocalDateTime() }
     val regional = state.regionalForecastForSelected(nowMillis)
     val currentObservation = state.readingForSelectedLocation()?.observation
@@ -85,6 +91,7 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
                 HomeHeader(
                     state = state,
                     name = placeName,
+                    nowMillis = nowMillis,
                     actions = actions,
                     onLocations = { showLocations = true },
                     onSettings = { showSettings = true },
@@ -95,10 +102,13 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
                 item(key = "forecast_days") {
                     Column(shift, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         TodayTomorrowSection(snapshot, forecastTime) { selectedDay = it }
-                        if (regional != null) RegionalSnowHeadsUp(snapshot, regional, forecastTime)
+                        // The regional text is for the selected position, so not compared with another one.
+                        if (regional != null && !state.showsPreviousPlace) {
+                            RegionalSnowHeadsUp(snapshot, regional, forecastTime)
+                        }
                     }
                 }
-                item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime, condition) } }
+                item(key = "forecast_hours") { Box(shift) { HourlySection(snapshot, forecastTime, condition, fetchedText) } }
             }
             if (regional != null) item(key = "official_regional_forecast") {
                 Box(shift) { OfficialRegionalSection(regional, nowMillis) }
@@ -109,7 +119,10 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
             }
 
             if (snapshot == null) {
-                item { LoadingPanel(state.isLocating, state.isRefreshing, actions.onRefresh, shift) }
+                // Before the stored selection arrives there is nothing to wait for or retry yet.
+                if (state.selectionLoaded) {
+                    item { LoadingPanel(state.isLocating, state.isRefreshing, actions.onRefresh, shift) }
+                }
             } else {
                 state.disasterSummary
                     ?.takeIf { it.appliesTo(state.selectedLocation) && it.hasImportantInfo }
@@ -117,7 +130,9 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
 
                 // The map only earns its space when it is raining or rain is due within 3 hours.
                 if (snapshot.showsRainRadar(nowMillis, observation = currentObservation)) item(key = "rain_radar") {
-                    Box(shift) { RadarSection(location, placeName, snapshot.updatedAtMillis) }
+                    // Under the name "前回の地点" the map has to show that place too.
+                    val center = if (state.showsPreviousPlace) snapshot.location else location
+                    Box(shift) { RadarSection(center, placeName, snapshot.updatedAtMillis) }
                 }
                 item { Box(shift) { TwoWeekSection(snapshot) { selectedDay = it } } }
                 item { Box(shift) { MetricsSection(snapshot) } }
@@ -168,7 +183,9 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
 
 /** Do not geocode stale coordinates or show two different names while the radar reloads. */
 @Composable
-private fun headerPlaceName(state: WeatherUiState): String = if (state.isDeviceLocationUnverified) {
+private fun headerPlaceName(state: WeatherUiState): String = if (
+    state.isDeviceLocationUnverified || state.showsPreviousPlace
+) {
     if (state.snapshot == null) "現在地" else "前回の地点"
 } else {
     rememberDisplayPlaceName(state.selectedLocation)

@@ -16,6 +16,7 @@ import com.example.weather.data.model.canonicalizedSavedLocations
 import com.example.weather.data.model.enforcePrecipitationConsistency
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.sameSavedPlaceAs
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -64,8 +65,14 @@ internal fun canPublish(
 class WeatherCache internal constructor(
     private val store: DataStore<Preferences>,
     private val json: Json,
+    private val archive: ForecastArchive? = null,
 ) {
-    constructor(context: Context, json: Json) : this(context.weatherDataStore, json)
+    // Outside backups because it holds coordinates, and outside the cache directory so cleaning keeps it.
+    constructor(context: Context, json: Json) : this(
+        context.weatherDataStore,
+        json,
+        ForecastArchive(File(context.noBackupFilesDir, "forecasts"), json),
+    )
 
     internal val widgets = WidgetStore(store, json, ::places, ::decodeConsistentSnapshot)
     private val snapshotKey = stringPreferencesKey("weather_snapshot")
@@ -157,8 +164,15 @@ class WeatherCache internal constructor(
             if (publishWidget) widgets.onAppResult(prefs, requested, consistentSnapshot)
             published = true
         }
+        if (published) rememberForecast(consistentSnapshot)
         return published
     }
+
+    suspend fun rememberForecast(snapshot: WeatherSnapshot) {
+        archive?.remember(snapshot)
+    }
+
+    suspend fun previousForecast(location: WeatherLocation): WeatherSnapshot? = archive?.latestFor(location)
 
     suspend fun saveLocation(location: WeatherLocation) {
         store.edit { preferences ->
@@ -176,6 +190,7 @@ class WeatherCache internal constructor(
                 if (locations.none { it.sameSavedPlaceAs(old) }) preferences.remove(key)
             }
         }
+        archive?.retainOnly(locations)
     }
 
     suspend fun saveNotificationSettings(settings: NotificationSettings) {

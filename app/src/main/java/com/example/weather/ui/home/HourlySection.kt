@@ -40,8 +40,13 @@ internal fun hourlyCellPixels(available: Int, minimum: Int): Int {
 }
 
 @Composable
-internal fun HourlySection(snapshot: WeatherSnapshot, forecastTime: LocalDateTime, condition: CurrentCondition?) {
-    val strip = hourlyStrip(snapshot, forecastTime, condition)
+internal fun HourlySection(
+    snapshot: WeatherSnapshot,
+    forecastTime: LocalDateTime,
+    condition: CurrentCondition?,
+    fetchedText: String?,
+) {
+    val strip = hourlyStrip(snapshot, forecastTime, condition, fetchedText)
     SectionCard {
         SectionTitle(
             "1時間ごとの予報",

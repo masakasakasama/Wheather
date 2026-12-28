@@ -33,6 +33,12 @@ class WeatherRepository internal constructor(
 
     suspend fun selectedLocationOnce(): WeatherLocation = cache.readLocationOnce()
 
+    /** The last forecast seen for [location], to show while a new one is on its way. */
+    internal suspend fun previousForecast(location: WeatherLocation): WeatherSnapshot? =
+        cache.previousForecast(location)
+
+    internal suspend fun rememberForecast(snapshot: WeatherSnapshot) = cache.rememberForecast(snapshot)
+
     /** A fresh forecast without changing the selected place, forecast cache or widgets. */
     internal suspend fun umbrellaForecast(location: WeatherLocation): WeatherSnapshot = forecasts.fetchBasic(location)
 

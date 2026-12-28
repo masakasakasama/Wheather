@@ -13,6 +13,7 @@ import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.isDeviceLocation
 import com.example.weather.data.model.sameForecastPlaceAs
+import com.example.weather.data.model.sameSavedPlaceAs
 import com.example.weather.location.DeviceFix
 import com.example.weather.location.LocationProvider
 import com.example.weather.location.RefreshTarget
@@ -30,8 +31,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val MAX_RECENT_SNAPSHOTS = 12
-
 internal class WeatherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = AppServices.repository
     private val locationProvider = LocationProvider(application)
@@ -46,8 +45,6 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
     private var regionalForecastJob: Job? = null
     private var visible = false
 
-    private val recentSnapshots = RecentSnapshots(MAX_RECENT_SNAPSHOTS)
-
     init {
         viewModelScope.launch {
             combine(
@@ -59,10 +56,9 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
                 WeatherStateBundle(weather, location, savedLocations, notificationSettings)
             }.collect { bundle ->
                 val current = bundle.weather?.takeIf { it.location.sameForecastPlaceAs(bundle.location) }
-                current?.let(recentSnapshots::remember)
-                // Swiping back to a place shows its last forecast at once (header says how
-                // old it is) while the refresh for that place runs.
-                val shown = current ?: recentSnapshots.latestFor(bundle.location)
+                // The place's last forecast is shown at once (marked as old) while the refresh runs.
+                // Keep collect, not collectLatest or launch: an older bundle must never overtake a newer one.
+                val shown = current ?: repository.previousForecast(bundle.location)
                 _uiState.update {
                     it.copy(
                         snapshot = shown,
@@ -72,6 +68,9 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
                         notificationSettings = bundle.notificationSettings,
                     )
                 }
+                // Also archives a forecast stored by an older version. A place being deleted is left out.
+                current?.takeIf { snapshot -> bundle.savedLocations.any { it.sameSavedPlaceAs(snapshot.location) } }
+                    ?.let { repository.rememberForecast(it) }
             }
         }
     }

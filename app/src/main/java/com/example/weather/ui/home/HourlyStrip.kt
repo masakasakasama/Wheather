@@ -28,8 +28,16 @@ internal data class HourlyColumn(
 
 internal data class HourlyStrip(val columns: List<HourlyColumn>, val showAmount: Boolean, val subtitle: String)
 
-/** The next 24 hours from [now]'s hour on, with the observation laid over the current column. */
-internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, condition: CurrentCondition?): HourlyStrip {
+/**
+ * The next 24 hours from [now]'s hour on, with the observation laid over the current column.
+ * [fetchedText] replaces the model subtitle when the forecast is not current.
+ */
+internal fun hourlyStrip(
+    snapshot: WeatherSnapshot,
+    now: LocalDateTime,
+    condition: CurrentCondition?,
+    fetchedText: String? = null,
+): HourlyStrip {
     val hourStart = now.startOfHour()
     val currentHourKey = snapshot.hourly.firstOrNull { hour ->
         parseForecastTime(hour.time) == hourStart
@@ -64,7 +72,7 @@ internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, conditio
         )
     }
     val observedAt = observed?.observedAtMillis?.takeIf { hours.firstOrNull()?.time == currentHourKey }
-    val subtitle = observedAt?.let { "今は実測 ${zoneClockText(it, snapshot)}・以降は予報" } ?: "地点モデル"
+    val subtitle = observedAt?.let { "今は実測 ${zoneClockText(it, snapshot)}・以降は予報" } ?: fetchedText ?: "地点モデル"
     return HourlyStrip(columns, showAmount, subtitle)
 }
 
