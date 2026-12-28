@@ -43,9 +43,10 @@ internal fun formatNumber(value: Double): String = if (abs(value - value.roundTo
 
 internal fun Double?.mmText(): String = this?.let { "${formatNumber(it)}mm" } ?: "--mm"
 
-internal fun hourlyAmountLabel(mm: Double?): String = when {
+/** [wetCondition]: the column shows a wet icon, so a zero amount reads as a trace. */
+internal fun hourlyAmountLabel(mm: Double?, wetCondition: Boolean = false): String = when {
     mm == null || !mm.isFinite() || mm < 0 -> "--"
-    mm == 0.0 -> "0mm"
+    mm == 0.0 && !wetCondition -> "0mm"
     mm < 0.1 -> "<0.1mm"
     mm >= 100 -> "${mm.roundToInt()}mm"
     else -> String.format(Locale.US, "%.1fmm", mm)

@@ -9,12 +9,12 @@ This app intentionally separates four different meteorological signals instead o
 
 Public weather APIs use the same separation. Apple WeatherKit exposes condition/symbol, precipitation type, precipitation chance and precipitation amount as independent fields. AccuWeather exposes icon phrase / precipitation presence / precipitation type and intensity separately. The Weather Company documents precipitation type and QPF as independent concepts. Open-Meteo documents weather_code as an instantaneous WMO condition, precipitation as the preceding-period accumulation, precipitation_probability as the chance of more than 0.1 mm, and the daily weather_code as the most severe condition of the day.
 
-Because those fields have different time semantics, `weather_code = drizzle` and `precipitation = 0.0 mm` are not automatically contradictory. The UI must not rewrite a provider condition solely from rounded accumulation.
+For hours and days, a rain or snow code with exactly 0.0 mm is shown as cloudy. Open-Meteo returns such hours (ICON in Germany), and a rain or snow icon above `0mm`, or a rain alert on a dry day, is wrong for the user. Thunder and freezing drizzle/rain keep their code. The current and 15-minute codes are not changed, because a 15-minute amount can round to 0.0 in genuine light rain.
 
 ## Product rules
 
 - Current condition in Japan: fresh JMA radar observation overrides model rain/no-rain presentation.
-- Hourly condition: show the provider hourly weather code as-is.
+- Hourly condition: show the provider hourly weather code, except that a rain or snow code with 0.0 mm becomes cloudy. Thunder and freezing drizzle/rain stay, with the amount shown as `<0.1mm`.
 - Today card: summarize only the remaining hours from now, not the most severe condition that happened earlier today.
 - Future day card: use a representative hourly condition instead of blindly using Open-Meteo's "most severe condition of the day" code.
 - Brief precipitation: if wet weather appears only briefly, keep the dominant dry/cloud condition and append a brief-precipitation note instead of turning the whole day into a rain icon.

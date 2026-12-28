@@ -32,6 +32,9 @@ internal fun isRainCode(code: Int?): Boolean = weatherScene(code).let {
     it == WeatherScene.DRIZZLE || it == WeatherScene.RAIN || it == WeatherScene.SHOWER
 }
 
+/** Freezing drizzle and freezing rain. */
+internal fun isFreezingRainCode(code: Int?): Boolean = code == 56 || code == 57 || code == 66 || code == 67
+
 internal fun isThunderCode(code: Int?): Boolean = weatherScene(code) == WeatherScene.STORM
 
 internal fun Int?.isWetConditionCode(): Boolean = isSnowCode(this) || isRainCode(this) || isThunderCode(this)

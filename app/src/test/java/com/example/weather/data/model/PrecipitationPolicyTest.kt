@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class PrecipitationPolicyTest {
     @Test
-    fun providerConditionIsNotRewrittenFromAccumulation() {
+    fun normalizingASampleKeepsTheProviderCode() {
         listOf(51, 61, 71, 80, 95).forEach { code ->
             assertEquals(code, PrecipitationPolicy.normalizeSample(code, 0.0).weatherCode, "code=$code")
             assertEquals(code, PrecipitationPolicy.normalizeSample(code, 0.04).weatherCode, "code=$code")
@@ -86,6 +86,53 @@ class PrecipitationPolicyTest {
         assertEquals(85, normalized.hourly[0].weatherCode)
         assertEquals(0.09, normalized.hourly[0].precipitationMm)
         assertNull(normalized.hourly[1].precipitationMm)
-        assertEquals(82, normalized.daily.single().weatherCode)
+        assertEquals(3, normalized.daily.single().weatherCode)
     }
+
+    @Test
+    fun rainAndSnowWithoutAnyAmountBecomeCloudyInHoursAndDays() {
+        listOf(51, 61, 80, 71, 85).forEach { code ->
+            val normalized = snapshot(code, 0.0).enforcePrecipitationConsistency()
+
+            assertEquals(3, normalized.hourly.single().weatherCode, "code=$code")
+            assertEquals(3, normalized.daily.single().weatherCode, "code=$code")
+        }
+    }
+
+    @Test
+    fun anAmountAboveZeroOrUnknownKeepsTheCode() {
+        listOf(0.04, 0.1, null).forEach { amount ->
+            val normalized = snapshot(61, amount).enforcePrecipitationConsistency()
+
+            assertEquals(61, normalized.hourly.single().weatherCode, "amount=$amount")
+            assertEquals(61, normalized.daily.single().weatherCode, "amount=$amount")
+        }
+    }
+
+    @Test
+    fun thunderAndFreezingRainKeepTheirCodeWithoutAnAmount() {
+        listOf(95, 96, 99, 56, 57, 66, 67).forEach { code ->
+            val normalized = snapshot(code, 0.0).enforcePrecipitationConsistency()
+
+            assertEquals(code, normalized.hourly.single().weatherCode, "code=$code")
+            assertEquals(code, normalized.daily.single().weatherCode, "code=$code")
+        }
+    }
+
+    @Test
+    fun currentAndFifteenMinuteCodesAreLeftAlone() {
+        val normalized = snapshot(61, 0.0).enforcePrecipitationConsistency()
+
+        assertEquals(61, normalized.current.weatherCode)
+        assertEquals(61, normalized.minutely15.single().weatherCode)
+    }
+
+    private fun snapshot(code: Int, amount: Double?) = WeatherSnapshot(
+        location = WeatherLocation("テスト", 49.4, 8.7),
+        current = CurrentWeather(temperatureC = 3.0, weatherCode = code, precipitationMm = amount, time = null),
+        minutely15 = listOf(MinutelyWeather("2026-12-28T13:00", 3.0, 80, code, amount)),
+        hourly = listOf(HourlyWeather("2026-12-28T13:00", 3.0, 80, code, amount)),
+        daily = listOf(DailyWeather("2026-12-28", code, 5.0, 1.0, 80, precipitationSumMm = amount)),
+        updatedAtMillis = 0L,
+    )
 }
