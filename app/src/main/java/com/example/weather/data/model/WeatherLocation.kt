@@ -65,6 +65,12 @@ fun List<WeatherLocation>.canonicalizedSavedLocations(): List<WeatherLocation> {
     return canonical
 }
 
+/** Sorts by [keys] (identity keys). Places not named follow in their current order. */
+fun List<WeatherLocation>.reorderedBy(keys: List<String>): List<WeatherLocation> {
+    val rank = keys.withIndex().associate { (index, key) -> key to index }
+    return sortedBy { rank[it.identityKey()] ?: keys.size }
+}
+
 private fun Double.coordinateKey(): Long = round(this * 10_000.0).toLong()
 
 private fun Double.areaCoordinateKey(): Long = round(this * 100.0).toLong()

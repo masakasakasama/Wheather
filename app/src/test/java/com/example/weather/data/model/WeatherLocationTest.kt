@@ -101,4 +101,29 @@ class WeatherLocationTest {
         assertFalse(summary.appliesTo(osaka))
         assertFalse(summary.appliesTo(sydney))
     }
+
+    @Test
+    fun reorderingFollowsTheKeysAndKeepsUnnamedPlacesAtTheEnd() {
+        val tokyo = WeatherLocation("東京", 35.6764, 139.6500)
+        val osaka = WeatherLocation("大阪", 34.6937, 135.5023)
+        val sapporo = WeatherLocation("札幌", 43.0618, 141.3545)
+        val fukuoka = WeatherLocation("福岡", 33.5902, 130.4017)
+        val places = listOf(tokyo, osaka, sapporo, fukuoka)
+
+        val result = places.reorderedBy(listOf(sapporo.identityKey(), "gone", tokyo.identityKey()))
+
+        assertEquals(listOf(sapporo, tokyo, osaka, fukuoka), result)
+        assertEquals(places, places.reorderedBy(emptyList()))
+    }
+
+    @Test
+    fun reorderingMatchesTheDeviceLocationAfterItMoved() {
+        val tokyo = WeatherLocation("東京", 35.6764, 139.6500)
+        val before = WeatherLocation("現在地", 35.4000, 139.3000)
+        val moved = WeatherLocation("現在地", 35.7000, 139.8000)
+
+        val result = listOf(tokyo, moved).reorderedBy(listOf(before.identityKey(), tokyo.identityKey()))
+
+        assertEquals(listOf(moved, tokyo), result)
+    }
 }

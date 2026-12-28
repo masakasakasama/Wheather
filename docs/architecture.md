@@ -40,6 +40,7 @@ worker/・notification/（裏側の更新と通知）              ─┘       
 | `WeatherViewModel.kt`、`WeatherUiState.kt` | 画面の状態。更新・レーダー・広域予報を、画面が見えている間だけ動かす |
 | `home/HomeScreen.kt` | ホームの並び順。中身は1区画1ファイル（`HourlySection.kt`、`TwoWeekSection.kt` など） |
 | `home/HourlyStrip.kt`、`HomePresentation.kt`、`HomeText.kt` | 表示する値と文言を決める計算 |
+| `home/LocationDialog.kt`、`PlaceReorder.kt` | 地点の検索・選択と、保存地点のドラッグ並べ替え |
 | `sky/` | 動く背景（OpenGL）と天気アイコン |
 | `place/` | 地名の表示、国旗、街並みの判定 |
 
