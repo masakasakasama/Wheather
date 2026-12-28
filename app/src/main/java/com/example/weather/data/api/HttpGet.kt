@@ -18,6 +18,12 @@ internal fun OkHttpClient.getText(url: String, source: String): String =
         response.body?.string() ?: throw IOException("$source response was empty")
     }
 
+internal fun OkHttpClient.getBytes(url: String, source: String): ByteArray =
+    newCall(getRequest(url)).execute().use { response ->
+        if (!response.isSuccessful) throw IOException("$source request failed: HTTP ${response.code}")
+        response.body?.bytes() ?: throw IOException("$source response was empty")
+    }
+
 /** Null for an unsuccessful response; network errors still throw. */
 internal fun OkHttpClient.getTextOrNull(url: String): String? =
     newCall(getRequest(url)).execute().use { response ->

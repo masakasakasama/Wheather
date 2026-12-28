@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.weather.data.api.AirQualityClient
 import com.example.weather.data.api.AppUpdateClient
 import com.example.weather.data.api.DwdRadarClient
+import com.example.weather.data.api.DwdStationClient
 import com.example.weather.data.api.JmaAmedasClient
 import com.example.weather.data.api.JmaDisasterClient
 import com.example.weather.data.api.JmaRadarClient
@@ -71,6 +72,7 @@ object AppServices {
             rainRadars = rainRadars,
             temperatureConsensusEngine = TemperatureConsensusEngine(),
             accuracyState = cache::readTemperatureAccuracyOnce,
+            dwdStations = DwdStationClient(httpClient, json),
         )
         val placeSearch = PlaceSearch(
             openMeteo = OpenMeteoGeocodingClient(httpClient, json),

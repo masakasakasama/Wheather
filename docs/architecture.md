@@ -19,11 +19,13 @@ worker/・notification/（裏側の更新と通知）              ─┘       
 | `api/HttpGet.kt` | GETの共通部分（User-Agent、失敗時の文言、1回だけのやり直し） |
 | `api/OpenMeteoClient.kt` ほか `OpenMeteo*` | 予報・気温3モデル・地点検索の取得、応答を `WeatherSnapshot` へ変換 |
 | `api/JmaAmedasClient.kt` | アメダスの現在気温 |
+| `api/DwdStationClient.kt` | ドイツの地点予報（MOSMIX）と観測気温。地点の選び方は `model/GermanStations.kt`、読み取りは `model/Mosmix.kt` |
 | `api/JmaRadarClient.kt`、`DwdRadarClient.kt` | 雨雲レーダー。どちらも `RainRadar` で、地点に合うほうを `RainRadars` が選ぶ |
 | `api/JmaDisasterClient.kt`、`JmaWarnings.kt`、`JmaOffices.kt` | 警報・注意報・台風 |
 | `api/JmaRegionalForecastClient.kt`、`JmaAreaIndex.kt`、`JmaRegionalForecast.kt` | 広域予報。座標から区域を探すのは端末内 |
 | `repository/ForecastFetcher.kt` | 1地点分の情報を並行して集め、1つの `WeatherSnapshot` にまとめる |
-| `repository/TemperatureConsensusEngine.kt`、`TemperatureAccuracyLedger.kt` | 気温3モデルの統合と、当たり具合の記録 |
+| `repository/TemperatureConsensusEngine.kt`、`TemperatureAccuracyLedger.kt` | 気温モデルの統合と、当たり具合の記録 |
+| `repository/TemperatureBlend.kt`、`GermanTemperatureBlend.kt` | 1時間ごとの混ぜ方。通常と、MOSMIXがあるドイツ |
 | `repository/WeatherRepository.kt` | 選択地点の更新・保存、保存地点と設定の変更 |
 | `repository/WidgetForecasts.kt` | ウィジェット用の更新。`WidgetHost` の先に実際のウィジェットがある |
 | `repository/PlaceSearch.kt` | 地点検索と綴り違いの補正 |
@@ -52,10 +54,12 @@ worker/・notification/（裏側の更新と通知）              ─┘       
 - **取得できなかった** と **雨なし** を混ぜません。値がないときは `null` のまま運び、画面で「--」にします。
 - **雨量が0mmの時間・日には雨・雪のマークを出しません**（くもりにする）。雷と着氷性の雨は残し、「<0.1mm」と書きます。
 - **Open-Meteoの降水量・確率・雨の天気コードは「直前の期間」の値** です。`ForecastPeriods.kt` で開始時刻に直してから使います。
+- **MOSMIXの降水量・確率も直前の1時間の値** です。アプリのH時はMOSMIXのH+1時を使います（`GermanForecastMerge.kt`）。
+- **ドイツの雨の確率はR101だけを使います。** wwPとBright Skyの `precipitation_probability` は高すぎるので使いません。
 - **現在地の天気に、古い測位結果を使いません。** 測位できないときは「前回の地点」と表示します。
 - **ほかの地点の値を出しません。** 取得を始めたときの地点と、届いたときの選択地点が同じか確かめてから保存・表示します。例外は1つだけで、現在地が動いたときは20km以内の前の予報を「前回の地点」と示して出します（新しい地点のレーダー実況は混ぜません）。
 - **古い予報を出すときは必ず取得時刻を示し、観測値を「今」に残しません。** 表示の直前に `ForecastAge.kt` の `agedTo` を通します。
-- 気象庁のデータは日本の地点だけ、DWDのデータはレーダーの範囲内だけで使います。
+- 気象庁のデータは日本の地点だけで使います。DWDのレーダーはレーダーの範囲内だけ、地点予報と観測はドイツ（`GermanArea.kt`）だけです。
 
 ## 変えると端末側に影響するもの
 
