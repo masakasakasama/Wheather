@@ -83,9 +83,23 @@ fun WeatherSnapshot.nextExpectedPrecipitation(
         time.plusMinutes(15).isAfter(now) && !time.isAfter(limit) &&
             (modelSearchStart == null || !time.isBefore(modelSearchStart))
     }
-    activeMinutely.firstOrNull { (_, minute) ->
-        minute.hasMeasurablePrecipitation()
-    }?.let { (_, minute) ->
+    val wetMinute = activeMinutely.firstOrNull { (_, minute) -> minute.hasMeasurablePrecipitation() }
+
+    // Where there are 15-minute steps, prefer the finer data and do not let an
+    // overlapping hourly value claim an earlier onset. The steps can have holes
+    // (German station hours drop theirs), so an hour without any still counts.
+    val wetHour = hourly.asSequence()
+        .mapNotNull { hour -> parseForecastTime(hour.time)?.let { it to hour } }
+        .filter { (time) ->
+            time.plusHours(1).isAfter(now) &&
+                !time.isAfter(limit) &&
+                (modelSearchStart == null || time.plusHours(1).isAfter(modelSearchStart)) &&
+                activeMinutely.none { (step) -> !step.isBefore(time) && step.isBefore(time.plusHours(1)) }
+        }
+        .firstOrNull { (_, hour) -> hour.hasMeasurablePrecipitation() }
+
+    if (wetMinute != null && (wetHour == null || wetMinute.first.isBefore(wetHour.first))) {
+        val minute = wetMinute.second
         return ExpectedPrecipitation(
             time = minute.time,
             probability = minute.precipitationProbability,
@@ -93,27 +107,14 @@ fun WeatherSnapshot.nextExpectedPrecipitation(
             periodMinutes = 15,
         )
     }
-
-    // Within the 15-minute forecast range, prefer the finer data and do not let
-    // an overlapping hourly value claim an earlier onset.
-    val minutelyCoverageEnd = activeMinutely.maxOfOrNull { (time) -> time.plusMinutes(15) }
-    return hourly.asSequence()
-        .mapNotNull { hour -> parseForecastTime(hour.time)?.let { it to hour } }
-        .filter { (time) ->
-            time.plusHours(1).isAfter(now) &&
-                !time.isAfter(limit) &&
-                (modelSearchStart == null || time.plusHours(1).isAfter(modelSearchStart)) &&
-                (minutelyCoverageEnd == null || !time.isBefore(minutelyCoverageEnd))
-        }
-        .firstOrNull { (_, hour) -> hour.hasMeasurablePrecipitation() }
-        ?.let { (_, hour) ->
-            ExpectedPrecipitation(
-                time = hour.time,
-                probability = hour.precipitationProbability,
-                amountMm = PrecipitationPolicy.normalizeAmount(hour.precipitationMm) ?: 0.0,
-                periodMinutes = 60,
-            )
-        }
+    return wetHour?.second?.let { hour ->
+        ExpectedPrecipitation(
+            time = hour.time,
+            probability = hour.precipitationProbability,
+            amountMm = PrecipitationPolicy.normalizeAmount(hour.precipitationMm) ?: 0.0,
+            periodMinutes = 60,
+        )
+    }
 }
 
 fun WeatherSnapshot.maxPrecipitationProbabilityFromNow(

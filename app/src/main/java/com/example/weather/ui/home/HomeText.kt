@@ -1,10 +1,12 @@
 package com.example.weather.ui.home
 
 import com.example.weather.data.model.CurrentTemperatureKind
+import com.example.weather.data.model.DWD_PROVIDER
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.hasFreshObservation
 import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.data.model.isInGermanForecastArea
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.isStale
 import com.example.weather.data.model.parseForecastTime
@@ -103,7 +105,10 @@ private fun temperatureSourceText(snapshot: WeatherSnapshot): String {
     val source = snapshot.currentTemperatureSource
     val time = source.dataTimeMillis?.let { zoneClockText(it, snapshot) }
     return when {
-        source.hasFreshObservation() -> "アメダス${source.stationName.orEmpty()} ${time.orEmpty()}観測"
+        source.hasFreshObservation() -> {
+            val station = if (source.provider == DWD_PROVIDER) "$DWD_PROVIDER " else "アメダス"
+            "$station${source.stationName.orEmpty()} ${time.orEmpty()}観測"
+        }
         source.kind == CurrentTemperatureKind.OBSERVATION -> "前回観測 ${time.orEmpty()}（最新観測なし）"
         else -> "予報モデル推定（${source.modelCount.coerceAtLeast(1)}モデル）"
     }.trim()
@@ -114,10 +119,11 @@ internal fun temperatureSourceDetail(snapshot: WeatherSnapshot): String {
     val distance = source.distanceKm?.let { " ・ ${formatNumber(it)}km先" }.orEmpty()
     return when (source.kind) {
         CurrentTemperatureKind.OBSERVATION -> "${temperatureSourceText(snapshot)}$distance"
-        CurrentTemperatureKind.MODEL_ESTIMATE -> if (snapshot.location.isInJapan()) {
-            "${source.provider}（10km以内・標高差100m以内の観測所なし・推定値）"
-        } else {
-            "${source.provider}（予報モデルの推定値・観測値の補正は日本の地点のみ）"
+        CurrentTemperatureKind.MODEL_ESTIMATE -> when {
+            snapshot.location.isInJapan() -> "${source.provider}（10km以内・標高差100m以内の観測所なし・推定値）"
+            snapshot.location.isInGermanForecastArea() ->
+                "${source.provider}（15km以内・標高差100m以内・50分以内の観測値なし・推定値）"
+            else -> "${source.provider}（予報モデルの推定値・観測値の補正は日本の地点のみ）"
         }
     }
 }

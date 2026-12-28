@@ -25,7 +25,8 @@ data class CurrentTemperatureSource(
 fun CurrentTemperatureSource.hasFreshObservation(nowMillis: Long = System.currentTimeMillis()): Boolean {
     val observedAt = dataTimeMillis ?: return false
     val ageMillis = nowMillis - observedAt
-    return kind == CurrentTemperatureKind.OBSERVATION && ageMillis in -5 * 60 * 1000L..20 * 60 * 1000L
+    val maxAge = if (provider == DWD_PROVIDER) MAX_DWD_OBSERVATION_AGE_MILLIS else 20 * 60 * 1000L
+    return kind == CurrentTemperatureKind.OBSERVATION && ageMillis in -5 * 60 * 1000L..maxAge
 }
 
 @Serializable
@@ -38,11 +39,15 @@ data class TemperatureForecastMetadata(
 )
 
 data class TemperatureObservation(
+    /** As it applies to the place: DWD measurements are moved to the place's height. */
     val temperatureC: Double,
     val stationId: String,
     val stationName: String,
     val distanceKm: Double,
     val observedAtMillis: Long,
+    val provider: String = "気象庁アメダス",
+    /** What the station itself read, which is what is shown. */
+    val measuredC: Double = temperatureC,
 )
 
 data class ModelTemperaturePoint(

@@ -116,8 +116,11 @@ internal fun LocationDialog(
                             .graphicsLayer { translationY = reorder.translationY(key) }
                             .shadow(8.dp, shape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
+                    } else if (reorder.draggedKey != null) {
+                        Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                     } else {
-                        Modifier.animateItem()
+                        // Always on, a row pushed out by search results would animate for ever.
+                        Modifier
                     }
                     SavedPlaceRow(
                         location = location,
