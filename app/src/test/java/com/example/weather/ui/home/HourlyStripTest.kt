@@ -78,6 +78,17 @@ class HourlyStripTest {
     }
 
     @Test
+    fun anOldForecastSaysWhenItWasFetchedUnlessObserved() {
+        val snapshot = snapshot(listOf(hour("2026-12-20T09:00")))
+        fun subtitle(condition: CurrentCondition?) =
+            hourlyStrip(snapshot, now, condition, "3時間前に取得した予報").subtitle
+
+        assertEquals("3時間前に取得した予報", subtitle(null))
+        assertEquals("3時間前に取得した予報", subtitle(condition(RainNow.UNKNOWN, 3)))
+        assertEquals("今は実測 9:20・以降は予報", subtitle(condition(RainNow.DRY, 3)))
+    }
+
+    @Test
     fun midnightShowsTheDate() {
         val strip = hourlyStrip(
             snapshot(listOf(hour("2026-12-20T23:00"), hour("2026-12-21T00:00"))),

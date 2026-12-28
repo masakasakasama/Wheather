@@ -15,6 +15,7 @@ import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastZoneId
 import com.example.weather.data.model.freshRadarNowcast
 import com.example.weather.data.model.hasRainRadar
+import com.example.weather.data.model.isAged
 import com.example.weather.data.model.isInJapan
 import com.example.weather.data.model.radarProviderName
 import com.example.weather.ui.WeatherUiState
@@ -40,7 +41,15 @@ internal fun SourcesSection(snapshot: WeatherSnapshot, state: WeatherUiState, no
             } else {
                 SourceRow("雨の実測", "この地域はレーダー対象外・予報モデルで判断")
             }
-            SourceRow("現在の気温", temperatureSourceDetail(snapshot))
+            SourceRow(
+                "現在の気温",
+                // The replaced value of an aged forecast came from neither the station nor the models named.
+                if (snapshot.isAged(nowMillis)) {
+                    "${fetchedForecastText(snapshot.updatedAtMillis, nowMillis)}の値"
+                } else {
+                    temperatureSourceDetail(snapshot)
+                },
+            )
             SourceRow("予報", snapshot.forecastSource)
             if (snapshot.location.isInJapan()) SourceRow("地図", "© OpenStreetMap contributors / 雨雲: 気象庁")
             SourceRow(

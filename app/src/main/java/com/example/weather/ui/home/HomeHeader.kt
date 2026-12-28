@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 internal fun HomeHeader(
     state: WeatherUiState,
     name: String,
+    nowMillis: Long,
     actions: HomeActions,
     onLocations: () -> Unit,
     onSettings: () -> Unit,
@@ -65,8 +66,9 @@ internal fun HomeHeader(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        PlaceTitle(state.selectedLocation, name, state.isDeviceLocationUnverified, stacked)
-                        Text(headerStatus(state), color = HomeColors.Muted, fontSize = 12.sp)
+                        val unverified = state.isDeviceLocationUnverified || state.showsPreviousPlace
+                        PlaceTitle(state.selectedLocation, name, unverified, stacked)
+                        StatusLine(headerStatus(state, nowMillis))
                     }
                     if (!stacked) HeaderActions(state.isRefreshing, actions, onLocations, onSettings)
                 }
@@ -127,13 +129,17 @@ private fun PlaceTitle(location: WeatherLocation, name: String, unverified: Bool
     }
 }
 
-private fun headerStatus(state: WeatherUiState): String = when {
-    state.isLocating -> "現在地を確認中…"
-    state.isDeviceLocationUnverified -> "現在地を取得できません"
-    state.isRefreshing -> "更新中…"
-    state.selectedLocation.isDeviceLocation() && state.approximate ->
-        "おおよその位置・天気 ${freshnessText(state.snapshot?.updatedAtMillis)}"
-    else -> "天気更新 ${freshnessText(state.snapshot?.updatedAtMillis)}"
+/** Always exactly one line, so nothing below moves when a refresh finishes. */
+@Composable
+private fun StatusLine(status: HeaderStatus) {
+    Text(
+        status.text,
+        color = if (status.old) HomeColors.Warm else HomeColors.Muted,
+        fontSize = 12.sp,
+        fontWeight = if (status.old) FontWeight.SemiBold else null,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
