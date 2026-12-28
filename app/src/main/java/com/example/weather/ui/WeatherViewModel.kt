@@ -199,9 +199,9 @@ internal class WeatherViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
-    fun moveLocation(location: WeatherLocation, direction: Int) {
+    fun reorderLocations(keys: List<String>) {
         viewModelScope.launch {
-            repository.moveLocation(location, direction)
+            repository.reorderLocations(keys)
         }
     }
 

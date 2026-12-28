@@ -10,6 +10,7 @@ import com.example.weather.data.model.canonicalizedSavedLocations
 import com.example.weather.data.model.decisionDiagnostics
 import com.example.weather.data.model.identityKey
 import com.example.weather.data.model.isDeviceLocation
+import com.example.weather.data.model.reorderedBy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -98,15 +99,11 @@ class WeatherRepository internal constructor(
         cache.saveLocations(current + location)
     }
 
-    suspend fun moveLocation(location: WeatherLocation, direction: Int) = savedLocationsMutex.withLock {
-        val current = cache.readSavedLocationsOnce().toMutableList()
-        val index = current.indexOfFirst { it.identityKey() == location.identityKey() }
-        if (index < 0) return@withLock
-        val target = (index + direction).coerceIn(0, current.lastIndex)
-        if (index == target) return@withLock
-        val item = current.removeAt(index)
-        current.add(target, item)
-        cache.saveLocations(current)
+    /** [keys] are identity keys in the new order. Only the order of the saved list changes. */
+    suspend fun reorderLocations(keys: List<String>) = savedLocationsMutex.withLock {
+        val current = cache.readSavedLocationsOnce()
+        val next = current.reorderedBy(keys)
+        if (next != current) cache.saveLocations(next)
     }
 
     suspend fun deleteLocation(location: WeatherLocation): WeatherLocation? = savedLocationsMutex.withLock {

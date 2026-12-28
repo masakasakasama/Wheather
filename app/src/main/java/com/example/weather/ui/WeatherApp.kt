@@ -99,7 +99,7 @@ private fun homeActions(viewModel: WeatherViewModel, askForLocation: () -> Unit)
             if (location.isDeviceLocation()) useDevice() else viewModel.selectLocation(location)
         },
         onSearchLocations = viewModel::searchLocations,
-        onMoveLocation = viewModel::moveLocation,
+        onReorderLocations = viewModel::reorderLocations,
         onDeleteLocation = viewModel::deleteLocation,
         onUpdateNotificationSettings = viewModel::updateNotificationSettings,
         onCheckUpdate = { viewModel.checkForUpdate(manual = true) },

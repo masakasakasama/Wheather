@@ -150,7 +150,7 @@ internal fun HomeScreen(state: WeatherUiState, appVersionName: String, actions: 
                 actions.onSelectLocation(it)
                 showLocations = false
             },
-            onMoveLocation = actions.onMoveLocation,
+            onReorderLocations = actions.onReorderLocations,
             onDeleteLocation = actions.onDeleteLocation,
             onUseDeviceLocation = {
                 actions.onUseDeviceLocation()

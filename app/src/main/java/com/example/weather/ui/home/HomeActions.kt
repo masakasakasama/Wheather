@@ -11,8 +11,8 @@ internal class HomeActions(
     val onUseDeviceLocation: () -> Unit,
     val onSelectLocation: (WeatherLocation) -> Unit,
     val onSearchLocations: (String) -> Unit,
-    /** The second value is the step in the saved list: -1 up, +1 down. */
-    val onMoveLocation: (WeatherLocation, Int) -> Unit,
+    /** All saved places as identity keys, in their new order. */
+    val onReorderLocations: (List<String>) -> Unit,
     val onDeleteLocation: (WeatherLocation) -> Unit,
     val onUpdateNotificationSettings: (NotificationSettings) -> Unit,
     val onCheckUpdate: () -> Unit,
