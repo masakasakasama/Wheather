@@ -60,7 +60,7 @@ class HeaderStatusTest {
             status(state(ageMinutes = 180).copy(isRefreshing = true)),
         )
         assertEquals(
-            HeaderStatus("古い予報 3時間前・現在地確認中…", old = true),
+            HeaderStatus("古い予報 3時間前・測位中…", old = true),
             status(state(device, ageMinutes = 180).copy(isLocating = true, isRefreshing = true, approximate = true)),
         )
         assertEquals(
@@ -74,11 +74,11 @@ class HeaderStatusTest {
     @Test
     fun thePreviousPlaceComesFirst() {
         assertEquals(
-            HeaderStatus("前回の地点の予報・更新中…", old = true),
+            HeaderStatus("前回の予報 3分前・更新中…", old = true),
             status(state(moved, shown = device).copy(isRefreshing = true, approximate = true)),
         )
         assertEquals(
-            HeaderStatus("前回の地点の予報", old = true),
+            HeaderStatus("古い予報 3時間前", old = true),
             status(state(moved, ageMinutes = 180, shown = device)),
         )
     }

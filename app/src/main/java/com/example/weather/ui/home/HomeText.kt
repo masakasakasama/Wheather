@@ -68,12 +68,13 @@ internal fun headerStatus(state: WeatherUiState, nowMillis: Long): HeaderStatus 
     }
     val stale = snapshot.isStale(nowMillis)
     val lead = when {
-        state.showsPreviousPlace -> "前回の地点の予報"
         stale -> "古い予報 $age"
+        // The place title already says 前回の地点.
+        state.showsPreviousPlace -> "前回の予報 $age"
         else -> current
     }
     val activity = when {
-        state.isLocating -> "現在地確認中…"
+        state.isLocating -> "測位中…"
         state.isDeviceLocationUnverified -> "現在地不明"
         state.isRefreshing -> "更新中…"
         else -> null
