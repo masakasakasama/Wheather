@@ -15,6 +15,10 @@ GitHub Actionsでdebug APKをビルドし、`latest-debug` Releaseへ上書き�
 
 ## これまでの作業内容
 
+- 2026-12-28 雨マークなのに0mmになる表示を修正（ドイツの地点）。
+  - 原因: Open-Meteo（ICONモデル）は、雨や雪の天気コードでも降水量0.0mmの時間を返す。そのまま表示していたため、傘の通知が雨のない日に「今日は雨」と出すおそれもあった。
+  - 決まり: 時間・日の雨量が0.0mmなら雨・雪のコードはくもりにする（`PrecipitationPolicy.conditionCode`）。雷と着氷性の雨は残し、時間ごとの欄は「<0.1mm」。現在と15分値は変えない。雨量が不明なときも変えない。
+  - 実機未確認。
 - 2026-12-27 大規模リファクタリング。見た目と動きは変えず、内部だけ整理した。
   - 使われていない旧画面（時間・週間・レーダー画面など）と補助関数を削除。1300行の `RedesignedHomeScreen.kt` と684行の `MainActivity.kt` を役割ごとに分けた。今の構成と決まりごとは `docs/architecture.md`。
   - `WeatherRepository` を取得（`ForecastFetcher`）・地点検索（`PlaceSearch`）・ウィジェット更新（`WidgetForecasts`）に分け、通信の共通部分を `HttpGet.kt` にまとめた。通知の条件と文言は `WeatherAlerts.kt` の純粋な関数にした。

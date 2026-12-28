@@ -103,6 +103,17 @@ class HourlyStripTest {
     }
 
     @Test
+    fun aWetCodeWithoutAnAmountReadsAsATrace() {
+        val strip = hourlyStrip(
+            snapshot(listOf(hour("2026-12-20T10:00", code = 95), hour("2026-12-20T11:00"))),
+            now,
+            null,
+        )
+
+        assertEquals(listOf("<0.1mm", "0mm"), strip.columns.map { it.amountLabel })
+    }
+
+    @Test
     fun atMostTwentyFourColumns() {
         val start = LocalDateTime.parse("2026-12-20T09:00")
         val hours = (0L until 30L).map { hour(start.plusHours(it).toString()) }

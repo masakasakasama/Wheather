@@ -7,6 +7,7 @@ import com.example.weather.data.model.forecastDays
 import com.example.weather.data.model.fromHourOf
 import com.example.weather.data.model.hasRain
 import com.example.weather.data.model.isSnowCode
+import com.example.weather.data.model.isWetConditionCode
 import com.example.weather.data.model.parseForecastTime
 import com.example.weather.data.model.startOfHour
 import com.example.weather.data.model.weatherScene
@@ -56,7 +57,9 @@ internal fun hourlyStrip(snapshot: WeatherSnapshot, now: LocalDateTime, conditio
             probabilityLabel = if (current != null) "実測" else {
                 HomePresentation.hourlyProbabilityLabel(hour.precipitationProbability)
             },
-            amountLabel = if (current != null) observedAmountLabel(current) else hourlyAmountLabel(amount),
+            amountLabel = if (current != null) observedAmountLabel(current) else {
+                hourlyAmountLabel(amount, wetCondition = hour.weatherCode.isWetConditionCode())
+            },
             wet = if (current != null) current.rain == RainNow.RAINING else amount != null && amount > 0.0,
         )
     }

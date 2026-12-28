@@ -5,6 +5,7 @@ import com.example.weather.data.model.DailyWeather
 import com.example.weather.data.model.HourlyWeather
 import com.example.weather.data.model.WeatherLocation
 import com.example.weather.data.model.WeatherSnapshot
+import com.example.weather.data.model.enforcePrecipitationConsistency
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
@@ -86,6 +87,14 @@ class UmbrellaPolicyTest {
         // Rain in the current hour (07:00-08:00) still counts.
         val wetNow = forecast.copy(hourly = listOf(early, later[0].copy(weatherCode = 61, precipitationMm = 0.4)) + later.drop(1))
         assertEquals("今日は雨。傘を持っていって", UmbrellaPolicy.message(wetNow, now))
+    }
+
+    @Test fun rainCodesWithoutAnyRainGiveNoMessage() {
+        val hours = (7..23).map { HourlyWeather("2026-12-15T%02d:00".format(it), 9.0, 60, 61, 0.0) }
+        val dry = sample(61, 0.0).copy(hourly = hours)
+        assertNull(UmbrellaPolicy.message(dry.enforcePrecipitationConsistency(), now))
+        val wet = dry.copy(hourly = hours.dropLast(1) + hours.last().copy(precipitationMm = 0.3))
+        assertEquals("今日は雨。傘を持っていって", UmbrellaPolicy.message(wet.enforcePrecipitationConsistency(), now))
     }
 
     @Test fun usesDeviceLocationWhenKnown() {

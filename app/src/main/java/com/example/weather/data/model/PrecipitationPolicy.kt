@@ -26,14 +26,14 @@ data class NormalizedPrecipitationSample(
 )
 
 /**
- * Normalizes bad numeric input without inventing a relationship between fields.
+ * Normalizes bad numeric input and decides when an amount overrules a condition code.
  *
- * Weather providers intentionally expose condition/type, probability and amount as
- * separate signals with different valid-time semantics. For example, Open-Meteo's
- * weather_code is instantaneous for cloud and fog, but like precipitation it describes
- * the preceding period when it is wet (OpenMeteoClient converts the series to
- * period-start). A rain/drizzle code with 0.0 mm must not be rewritten to cloudy here
- * just because the accumulation rounds to zero.
+ * Probability stays a separate signal. The condition code does not stay independent of
+ * the amount for hours and days: a rain or snow code with 0.0 mm becomes cloudy, because
+ * Open-Meteo returns such hours (ICON in Germany) and the app would otherwise show a rain
+ * or snow icon above "0mm" and announce rain on a dry day. Thunder and freezing
+ * drizzle/rain keep their code, as they are dangerous even without a measurable amount.
+ * An unknown amount is not zero.
  */
 object PrecipitationPolicy {
     fun normalizeAmount(value: Double?): Double? = when {
@@ -48,6 +48,13 @@ object PrecipitationPolicy {
             weatherCode = code,
             amountMm = normalizeAmount(amountMm),
         )
+
+    /** The code to show for an hour or a day: cloudy when it says rain or snow but nothing falls. */
+    fun conditionCode(code: Int?, amountMm: Double?): Int? {
+        val dry = normalizeAmount(amountMm) == 0.0
+        val rainOrSnow = isRainCode(code) || isSnowCode(code)
+        return if (dry && rainOrSnow && !isFreezingRainCode(code)) 3 else code
+    }
 
     fun isMeasurable(amountMm: Double?, thresholdMm: Double = MEASURABLE_PRECIPITATION_MM): Boolean {
         val normalizedAmount = normalizeAmount(amountMm) ?: return false
@@ -80,6 +87,8 @@ object PrecipitationPolicy {
 
 fun WeatherSnapshot.enforcePrecipitationConsistency(): WeatherSnapshot {
     val currentSample = PrecipitationPolicy.normalizeSample(current.weatherCode, current.precipitationMm)
+    // conditionCode applies to hours and days only. A 15-minute amount rounds to 0.0 in genuine
+    // light rain, and CurrentCondition already decides what the current code means.
     return copy(
         current = current.copy(
             weatherCode = currentSample.weatherCode,
@@ -91,11 +100,17 @@ fun WeatherSnapshot.enforcePrecipitationConsistency(): WeatherSnapshot {
         },
         hourly = hourly.map { hour ->
             val sample = PrecipitationPolicy.normalizeSample(hour.weatherCode, hour.precipitationMm)
-            hour.copy(weatherCode = sample.weatherCode, precipitationMm = sample.amountMm)
+            hour.copy(
+                weatherCode = PrecipitationPolicy.conditionCode(sample.weatherCode, sample.amountMm),
+                precipitationMm = sample.amountMm,
+            )
         },
         daily = daily.map { day ->
             val sample = PrecipitationPolicy.normalizeSample(day.weatherCode, day.precipitationSumMm)
-            day.copy(weatherCode = sample.weatherCode, precipitationSumMm = sample.amountMm)
+            day.copy(
+                weatherCode = PrecipitationPolicy.conditionCode(sample.weatherCode, sample.amountMm),
+                precipitationSumMm = sample.amountMm,
+            )
         },
     )
 }
