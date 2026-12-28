@@ -19,13 +19,18 @@ internal fun GermanStationForecast.coversRain(snapshot: WeatherSnapshot): Boolea
 
 /** The app's hour H starts at H; MOSMIX stamps the same hour with its end, H+1. */
 private fun GermanStationForecast.rainForHour(hour: HourlyWeather, zone: ZoneId): StationRain? {
-    val start = parseForecastTime(hour.time)?.atZone(zone)?.toInstant()?.toEpochMilli() ?: return null
+    val start = epochMillis(hour.time, zone) ?: return null
     return rain(start + HOUR_MILLIS)
 }
 
+private fun epochMillis(time: String, zone: ZoneId): Long? =
+    parseForecastTime(time)?.atZone(zone)?.toInstant()?.toEpochMilli()
+
 /**
- * Rain of the hourly and daily forecast, decided by the stations' chance of rain. Current
- * values, 15-minute steps and hours MOSMIX does not reach stay as they are.
+ * Rain of the hourly and daily forecast, decided by the stations' chance of rain. The
+ * uncalibrated 15-minute steps of a decided hour are dropped, so that they cannot announce
+ * rain the hour does not have. Current values, hours MOSMIX does not reach and hours whose
+ * thunder or freezing-rain code is kept stay as they are, with their steps.
  */
 internal fun WeatherSnapshot.mergeGermanRain(stations: GermanStationForecast): WeatherSnapshot {
     val zone = forecastZoneId()
@@ -42,13 +47,23 @@ internal fun WeatherSnapshot.mergeGermanRain(stations: GermanStationForecast): W
             precipitationSumMm = if (amounts.isEmpty()) null else amounts.sum(),
         )
     }
-    return copy(hourly = hourly.map { it.time.take(10) }.distinct().flatMap(redistributed::getValue), daily = daily)
-        .enforcePrecipitationConsistency()
+    val decidedStarts = merged.filter { it.decided }.mapNotNull { epochMillis(it.hour.time, zone) }
+    val steps = minutely15.filterNot { step ->
+        val time = epochMillis(step.time, zone) ?: return@filterNot false
+        decidedStarts.any { start -> time >= start && time < start + HOUR_MILLIS }
+    }
+    return copy(
+        minutely15 = steps,
+        hourly = hourly.map { it.time.take(10) }.distinct().flatMap(redistributed::getValue),
+        daily = daily,
+    ).enforcePrecipitationConsistency()
 }
 
 private class MergedHour(
     val hour: HourlyWeather,
     val covered: Boolean,
+    /** The stations' chance of rain replaced the model's rain. */
+    val decided: Boolean = covered,
     val wet: Boolean = false,
     /** Amount taken away because the hour was judged dry. */
     val removedMm: Double = 0.0,
@@ -59,7 +74,7 @@ private fun mergeHour(hour: HourlyWeather, rain: StationRain?): MergedHour {
     val wet = rain.probabilityPercent >= WET_PROBABILITY_PERCENT
     val code = hour.weatherCode
     // Dangerous even when unlikely.
-    if (!wet && (isThunderCode(code) || isFreezingRainCode(code))) return MergedHour(hour, covered = true)
+    if (!wet && (isThunderCode(code) || isFreezingRainCode(code))) return MergedHour(hour, covered = true, decided = false)
     val amounts = listOfNotNull(hour.precipitationMm, rain.amountMm)
     val mean = if (amounts.isEmpty()) null else amounts.average()
     if (!wet) {

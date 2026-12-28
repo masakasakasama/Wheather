@@ -6,6 +6,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class GermanForecastMergeTest {
     private val zone = ZoneId.of("Europe/Berlin")
@@ -177,6 +178,59 @@ class GermanForecastMergeTest {
     }
 
     private fun ZonedDateTime.millis() = toInstant().toEpochMilli()
+
+    private val now = LocalDateTime.parse("2026-12-29T10:00")
+
+    private fun quarters(h: Int, amount: Double, probability: Int = 90) = (0..45 step 15).map {
+        MinutelyWeather("2026-12-29T%02d:%02d".format(h, it), 5.0, probability, 61, amount)
+    }
+
+    private fun WeatherSnapshot.expectedRain() =
+        nextExpectedPrecipitation(now = now, nowMillis = millis(now.toString()))
+
+    @Test
+    fun aDryStationHourAnnouncesNoRainFromItsQuarterSteps() {
+        val merged = snapshot(listOf(hour(10, 61, 0.8))).copy(minutely15 = quarters(10, 0.2))
+            .mergeGermanRain(stations(mapOf("2026-12-29T11:00" to step(5.0))))
+
+        assertEquals(emptyList(), merged.minutely15)
+        assertNull(merged.expectedRain())
+        assertEquals(5, merged.maxPrecipitationProbabilityFromNow(now = now))
+    }
+
+    @Test
+    fun aWetStationHourAnnouncesRainWithItsOwnProbability() {
+        val merged = snapshot(listOf(hour(10, 3, 0.0))).copy(minutely15 = quarters(10, 0.0))
+            .mergeGermanRain(stations(mapOf("2026-12-29T11:00" to step(60.0, 0.4))))
+
+        val expected = merged.expectedRain()!!
+        assertEquals("2026-12-29T10:00", expected.time)
+        assertEquals(60, expected.probability)
+        assertEquals(60, expected.periodMinutes)
+    }
+
+    @Test
+    fun uncoveredAndKeptThunderHoursKeepTheirSteps() {
+        val kept = quarters(11, 0.3) + quarters(12, 0.3)
+        val merged = snapshot(listOf(hour(10, 3, 0.0), hour(11, 95, 0.0), hour(12, 61, 0.5)))
+            .copy(minutely15 = quarters(10, 0.2) + kept)
+            .mergeGermanRain(stations((11..12).associate { "2026-12-29T$it:00" to step(5.0) }))
+
+        assertEquals(kept, merged.minutely15)
+    }
+
+    @Test
+    fun aWetStationHourComesBeforeTheStepsKeptAfterIt() {
+        fun merged(thunderAmount: Double) =
+            snapshot(listOf(hour(10, 3, 0.0), hour(11, 95, thunderAmount)))
+                .copy(minutely15 = quarters(10, 0.0) + quarters(11, thunderAmount))
+                .mergeGermanRain(
+                    stations(mapOf("2026-12-29T11:00" to step(60.0, 0.4), "2026-12-29T12:00" to step(5.0))),
+                )
+
+        assertEquals("2026-12-29T10:00", merged(0.0).expectedRain()?.time)
+        assertEquals("2026-12-29T10:00", merged(0.3).expectedRain()?.time)
+    }
 
     @Test
     fun nearerStationsWeighMoreAndMissingValuesAreLeftOut() {
