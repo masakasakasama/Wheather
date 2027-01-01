@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sample values for the widget picker. Sizes are in dp so that a large font scale cannot clip a one-cell widget. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lock_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical">
+    <ImageView
+        android:id="@+id/lock_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_lock_partly" />
+    <TextView
+        android:id="@+id/lock_temperature"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textStyle="bold"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="8°"
+        android:textColor="#FFFFFF"
+        android:textSize="16dp" />
+    <TextView
+        android:id="@+id/lock_line"
+        android:layout_width="match_parent"
+        android:layout_height="13dp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="7dp"
+        android:autoSizeMaxTextSize="11dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="20%"
+        android:textColor="#FFFFFF"
+        android:textSize="11dp" />
+</LinearLayout>

@@ -46,6 +46,13 @@ worker/・notification/（裏側の更新と通知）              ─┘       
 | `sky/` | 動く背景（OpenGL）と天気アイコン |
 | `place/` | 地名の表示、国旗、街並みの判定 |
 
+| 場所 | 役割 |
+| --- | --- |
+| `widget/WeatherWidget.kt` など | ホーム画面のウィジェット（Glance） |
+| `widget/LockWidgetReceivers.kt`、`LockWidgetContent.kt` | ロック画面のウィジェット（RemoteViews）。表示する値と文言は `lockWidgetContent` だけが決める |
+
+ロック画面に出すための宣言（`widgetCategory="0x2000"`、`samsung.appwidget.monotone.info`、`values/samsung_widget_attrs.xml` の属性）はSamsungが公開していないもので、One UIの更新で変わる可能性があります。値は、対象の端末で動いている利用者のAlarmアプリに合わせています。
+
 `widget/`、`notification/`、`worker/` も同じ考え方で、文言や条件を決める部分（`WeatherAlerts.kt`、`UmbrellaPolicy.kt`、`DaySummary.kt` など）を、Androidに触る部分から分けています。
 
 ## 決まりごと
@@ -65,7 +72,7 @@ worker/・notification/（裏側の更新と通知）              ─┘       
 
 端末に保存・登録されているので、名前を変えると今の設定や通知が引き継がれません。
 
-- `applicationId`、Activity・Receiver・Worker・ウィジェットのクラス名とパッケージ
+- `applicationId`、Activity・Receiver・Worker・ウィジェットのクラス名とパッケージ（`LockWidgetTinyReceiver`、`LockWidgetWideReceiver` を含む）
 - DataStoreとSharedPreferencesの名前とキー、`@Serializable` クラスの項目名と初期値
 - WorkManagerの登録名、通知のチャンネルIDと通知ID
 - `WeatherScene` の並び順（背景シェーダーの番号）

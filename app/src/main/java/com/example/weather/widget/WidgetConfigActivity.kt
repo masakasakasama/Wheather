@@ -43,7 +43,7 @@ import com.example.weather.worker.WeatherRefreshWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Host configuration edits one widget. The in-app fallback lists both providers' installed IDs. */
+/** Host configuration edits one widget. The in-app fallback lists every provider's installed IDs. */
 class WidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +92,7 @@ class WidgetConfigActivity : ComponentActivity() {
             // Host configure may suppress the first onUpdate. Render cache before network.
             WeatherWidget().updateAll(applicationContext)
             WeatherSquareWidget().updateAll(applicationContext)
+            redrawLockWidgets(applicationContext)
             SquareWidgetClockWorker.enqueue(applicationContext, redraw = true)
             WeatherRefreshWorker.onWidgetUpdate(applicationContext, configurationChanged = true)
             setResult(RESULT_OK, request.result)
@@ -155,6 +156,11 @@ private fun WidgetEditor(
                 Text(
                     if (targets.isEmpty()) "ホーム画面に追加すると、最初は現在地を表示します。"
                     else "表示する地点は、ウィジェットごとに選べます。アプリで開いている都市には連動しません。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "ロック画面に置く：ロック画面を長押し → ウィジェット → 天気",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 targets.forEach { (id, type) ->

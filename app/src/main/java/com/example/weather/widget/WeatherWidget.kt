@@ -29,6 +29,8 @@ internal fun installedWeatherWidgets(context: Context): Map<Int, String> = build
     for ((receiver, label) in listOf(
         WeatherWidgetReceiver::class.java to "横長",
         WeatherSquareWidgetReceiver::class.java to "2×2",
+        LockWidgetTinyReceiver::class.java to "ロック画面（小）",
+        LockWidgetWideReceiver::class.java to "ロック画面（横長）",
     )) {
         for (id in manager.getAppWidgetIds(ComponentName(context, receiver))) put(id, label)
     }

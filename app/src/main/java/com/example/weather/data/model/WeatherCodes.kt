@@ -52,3 +52,19 @@ internal fun weatherLabel(code: Int?): String = when (weatherScene(code)) {
     WeatherScene.STORM -> "雷雨"
     WeatherScene.UNKNOWN -> "不明"
 }
+
+/** The one-colour icons of the lock screen widgets. Only a clear sky looks different at night. */
+internal enum class MonoIcon { CLEAR_DAY, CLEAR_NIGHT, PARTLY, CLOUDY, FOG, RAIN, SNOW, THUNDER }
+
+internal fun monoIcon(code: Int?, night: Boolean): MonoIcon? = when {
+    isThunderCode(code) -> MonoIcon.THUNDER
+    isSnowCode(code) -> MonoIcon.SNOW
+    isRainCode(code) -> MonoIcon.RAIN
+    else -> when (weatherScene(code)) {
+        WeatherScene.CLEAR -> if (night) MonoIcon.CLEAR_NIGHT else MonoIcon.CLEAR_DAY
+        WeatherScene.PARTLY -> MonoIcon.PARTLY
+        WeatherScene.CLOUDY -> MonoIcon.CLOUDY
+        WeatherScene.FOG -> MonoIcon.FOG
+        else -> null
+    }
+}

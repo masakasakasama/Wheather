@@ -2,4 +2,7 @@
     <string name="app_name">個人天気</string>
     <string name="widget_resizable_name">個人天気（横長）</string>
     <string name="widget_square_name">個人天気（2×2）</string>
+    <string name="widget_lock_tiny_name">ロック画面の天気（小）</string>
+    <string name="widget_lock_wide_name">ロック画面の天気（横長）</string>
+    <string name="widget_lock_description">ロック画面に気温と雨を表示します</string>
 </resources>

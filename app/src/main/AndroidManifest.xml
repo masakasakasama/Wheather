@@ -62,6 +62,36 @@
                 android:resource="@xml/weather_widget_square_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.LockWidgetTinyReceiver"
+            android:label="@string/widget_lock_tiny_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lock_widget_tiny_info" />
+            <meta-data
+                android:name="samsung.appwidget.monotone.info"
+                android:resource="@xml/lock_widget_tiny_samsung" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LockWidgetWideReceiver"
+            android:label="@string/widget_lock_wide_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lock_widget_wide_info" />
+            <meta-data
+                android:name="samsung.appwidget.monotone.info"
+                android:resource="@xml/lock_widget_wide_samsung" />
+        </receiver>
+
         <receiver android:name=".widget.SquareWidgetClockReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
