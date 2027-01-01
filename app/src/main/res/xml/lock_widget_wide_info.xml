@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0x2000 is One UI's lock screen category; standard Android has no such value. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:description="@string/widget_lock_description"
+    android:initialLayout="@layout/lock_widget_wide"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:previewLayout="@layout/lock_widget_wide_preview"
+    android:resizeMode="none"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="0x2000"
+    app:targetHost="lockAndAod"
+    app:widgetSize="small"
+    app:widgetStyle="monotone" />

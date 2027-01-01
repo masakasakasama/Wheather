@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-private val eveningStart = LocalTime.of(18, 0)
+internal val eveningStart = LocalTime.of(18, 0)
 
 internal data class SquareForecastDay(val date: LocalDate, val tomorrow: Boolean, val halves: List<HalfDay>) {
     val dateLabel: String

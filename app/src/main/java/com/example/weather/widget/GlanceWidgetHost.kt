@@ -11,5 +11,6 @@ internal class GlanceWidgetHost(private val context: Context) : WidgetHost {
         WeatherWidget().updateAll(context)
         WeatherSquareWidget().updateAll(context)
         SquareWidgetClock.schedule(context)
+        redrawLockWidgets(context)
     }
 }
