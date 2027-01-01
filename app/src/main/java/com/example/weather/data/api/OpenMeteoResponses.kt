@@ -26,6 +26,7 @@ internal data class OpenMeteoCurrent(
     @SerialName("wind_speed_10m") val windSpeed: Double? = null,
     @SerialName("wind_direction_10m") val windDirection: Int? = null,
     @SerialName("pressure_msl") val pressure: Double? = null,
+    @SerialName("wind_gusts_10m") val windGusts: Double? = null,
 )
 
 @Serializable
@@ -38,6 +39,7 @@ internal data class OpenMeteoHourly(
     @SerialName("relative_humidity_2m") val humidity: List<Int?> = emptyList(),
     @SerialName("wind_speed_10m") val windSpeed: List<Double?> = emptyList(),
     @SerialName("wind_direction_10m") val windDirection: List<Int?> = emptyList(),
+    @SerialName("wind_gusts_10m") val windGusts: List<Double?> = emptyList(),
 )
 
 @Serializable
@@ -60,6 +62,8 @@ internal data class OpenMeteoDaily(
     @SerialName("uv_index_max") val uvIndexMax: List<Double?> = emptyList(),
     val sunrise: List<String?> = emptyList(),
     val sunset: List<String?> = emptyList(),
+    @SerialName("wind_speed_10m_max") val windSpeedMax: List<Double?> = emptyList(),
+    @SerialName("wind_gusts_10m_max") val windGustsMax: List<Double?> = emptyList(),
 )
 
 @Serializable

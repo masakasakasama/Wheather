@@ -51,7 +51,7 @@ internal fun HourlySection(
         SectionTitle(
             "1時間ごとの予報",
             subtitle = strip.subtitle,
-            trailing = if (strip.showAmount) "降水確率・降水量" else "気温・降水確率",
+            trailing = if (strip.showAmount) "降水確率・量・風" else "気温・降水確率・風",
             clock = true,
         )
         if (strip.columns.isEmpty()) {
@@ -72,6 +72,7 @@ private fun rememberMinimumColumnPixels(strip: HourlyStrip): Int {
             val labels = buildList {
                 add(column.clockLabel to 12.sp)
                 add(column.probabilityLabel to 12.sp)
+                add(column.windLabel to 11.sp)
                 add(HomePresentation.temperatureLabel(column.temperatureC) to 13.sp)
                 if (strip.showAmount) add(column.amountLabel to 11.sp)
             }
@@ -112,6 +113,8 @@ private fun HourlyColumns(strip: HourlyStrip) {
                 Spacer(Modifier.height(3.dp))
                 AmountRow(strip.columns, cell)
             }
+            Spacer(Modifier.height(3.dp))
+            WindRow(strip.columns, cell)
         }
     }
 }
@@ -157,6 +160,20 @@ private fun AmountRow(columns: List<HourlyColumn>, cell: Dp) {
             Text(
                 column.amountLabel, Modifier.width(cell),
                 color = if (column.wet) HomeColors.RainAmount else HomeColors.Muted,
+                fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center, maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WindRow(columns: List<HourlyColumn>, cell: Dp) {
+    Row {
+        columns.forEach { column ->
+            Text(
+                column.windLabel, Modifier.width(cell),
+                color = if (column.strongWind) HomeColors.Warm else HomeColors.Muted,
                 fontSize = 11.sp, fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center, maxLines = 1,
             )

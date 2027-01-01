@@ -36,6 +36,7 @@ data class CurrentWeather(
     val pressureHpa: Double? = null,
     val time: String?,
     val modelTemperatureC: Double? = null,
+    val windGustsKmh: Double? = null,
 )
 
 @Serializable
@@ -60,6 +61,7 @@ data class HourlyWeather(
     val temperatureLowC: Double? = null,
     val temperatureHighC: Double? = null,
     val temperatureModelCount: Int = 0,
+    val windGustsKmh: Double? = null,
 )
 
 @Serializable
@@ -78,6 +80,8 @@ data class DailyWeather(
     val minTemperatureLowC: Double? = null,
     val minTemperatureHighC: Double? = null,
     val temperatureModelCount: Int = 0,
+    val windSpeedMaxKmh: Double? = null,
+    val windGustsMaxKmh: Double? = null,
 )
 
 @Serializable

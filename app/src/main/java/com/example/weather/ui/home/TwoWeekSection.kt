@@ -78,7 +78,7 @@ private fun OutlookRow(
     }
 }
 
-/** Date, icon and chance of rain. */
+/** Date, icon, chance of rain and the day's strongest wind. */
 @Composable
 private fun OutlookSummary(day: DailyWeather, lowConfidence: Boolean) {
     val weekendColor = when (HomePresentation.weekendKind(day.date)) {
@@ -91,12 +91,19 @@ private fun OutlookSummary(day: DailyWeather, lowConfidence: Boolean) {
         Text(HomePresentation.shortDate(day.date), color = HomeColors.Muted, fontSize = 10.sp)
     }
     ForecastIcon(day.weatherCode, Modifier.padding(end = 10.dp).size(32.dp))
-    Text(
-        if (lowConfidence) "参考" else day.maxPrecipitationProbability?.let { "$it%" } ?: "--",
-        Modifier.width(scaledWidth(40)),
-        color = if (lowConfidence) HomeColors.Muted else HomeColors.Accent,
-        fontSize = 12.sp,
-    )
+    Column(Modifier.width(scaledWidth(40))) {
+        Text(
+            if (lowConfidence) "参考" else day.maxPrecipitationProbability?.let { "$it%" } ?: "--",
+            color = if (lowConfidence) HomeColors.Muted else HomeColors.Accent,
+            fontSize = 12.sp,
+        )
+        Text(
+            windLabel(day.windSpeedMaxKmh),
+            color = if (isStrongWind(day.windSpeedMaxKmh)) HomeColors.Warm else HomeColors.Muted,
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
+    }
 }
 
 /** Low, the range within the whole period, high. */

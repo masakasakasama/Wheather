@@ -77,6 +77,7 @@ class OpenMeteoClient(
             add("relative_humidity_2m")
             add("wind_speed_10m")
             add("wind_direction_10m")
+            add("wind_gusts_10m")
         }.joinToString(",")
         val dailyVariables = buildList {
             add("weather_code")
@@ -87,6 +88,8 @@ class OpenMeteoClient(
             if (model.detailed) add("uv_index_max")
             add("sunrise")
             add("sunset")
+            add("wind_speed_10m_max")
+            add("wind_gusts_10m_max")
         }.joinToString(",")
 
         val builder = FORECAST_URL.toHttpUrl().newBuilder()
@@ -95,7 +98,7 @@ class OpenMeteoClient(
             .addQueryParameter(
                 "current",
                 "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation," +
-                    "wind_speed_10m,wind_direction_10m,pressure_msl",
+                    "wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl",
             )
             .addQueryParameter("hourly", hourlyVariables)
             .addQueryParameter("daily", dailyVariables)

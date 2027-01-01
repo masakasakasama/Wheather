@@ -104,6 +104,11 @@ private fun ForecastDayTile(
             Text("降水 $probability", color = HomeColors.Accent, fontSize = 11.sp)
             day?.effectivePrecipitationSum(dayHours)?.let { Text(it.mmText(), color = HomeColors.Muted, fontSize = 11.sp) }
         }
+        Text(
+            "風 ${dayWindLabel(day?.windSpeedMaxKmh, day?.windGustsMaxKmh)}",
+            color = if (isStrongWind(day?.windSpeedMaxKmh)) HomeColors.Warm else HomeColors.Muted,
+            fontSize = 11.sp,
+        )
     }
 }
 

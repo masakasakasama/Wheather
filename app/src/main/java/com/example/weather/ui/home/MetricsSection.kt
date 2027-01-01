@@ -44,7 +44,10 @@ internal fun MetricsSection(snapshot: WeatherSnapshot) {
             symbol = MetricSymbol.WIND,
             label = "風",
             value = current.windSpeedKmh?.let { "${formatNumber(it / 3.6)}m/s" } ?: "--",
-            detail = HomePresentation.windDirectionLabel(current.windDirectionDeg)?.let { "${it}の風" } ?: "風向 --",
+            detail = listOfNotNull(
+                HomePresentation.windDirectionLabel(current.windDirectionDeg)?.let { "${it}の風" } ?: "風向 --",
+                current.windGustsKmh?.let { "突風${windLabel(it)}" },
+            ).joinToString("・"),
             modifier = tile,
         )
         MetricTile(

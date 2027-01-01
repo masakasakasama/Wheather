@@ -29,6 +29,7 @@ internal fun WeatherSnapshot.agedTo(nowMillis: Long): WeatherSnapshot {
             precipitationMm = hour?.precipitationMm,
             windSpeedKmh = hour?.windSpeedKmh,
             windDirectionDeg = hour?.windDirectionDeg,
+            windGustsKmh = hour?.windGustsKmh,
             time = hour?.time,
         ),
     )

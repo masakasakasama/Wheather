@@ -4,7 +4,8 @@ package com.example.weather.data.model
  * Open-Meteo reports precipitation, precipitation probability and rain weather codes for the
  * PRECEDING period: the value stamped 14:00 describes 13:00-14:00. The app labels a sample
  * with the start of its period, so these fields are taken from the following sample.
- * Instantaneous fields (temperature, humidity, wind) stay where they are.
+ * Wind gusts are the maximum of the preceding hour, so they move the same way.
+ * Instantaneous fields (temperature, humidity, wind speed and direction) stay where they are.
  */
 
 internal fun List<HourlyWeather>.toPeriodStart(): List<HourlyWeather> = mapIndexed { index, hour ->
@@ -13,6 +14,7 @@ internal fun List<HourlyWeather>.toPeriodStart(): List<HourlyWeather> = mapIndex
         precipitationMm = next?.precipitationMm,
         precipitationProbability = next?.precipitationProbability,
         weatherCode = periodStartCode(hour.weatherCode, next?.weatherCode),
+        windGustsKmh = next?.windGustsKmh,
     )
 }
 

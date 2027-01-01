@@ -24,6 +24,8 @@ internal data class HourlyColumn(
     val probabilityLabel: String,
     val amountLabel: String,
     val wet: Boolean,
+    val windLabel: String = "--",
+    val strongWind: Boolean = false,
 )
 
 internal data class HourlyStrip(val columns: List<HourlyColumn>, val showAmount: Boolean, val subtitle: String)
@@ -69,6 +71,8 @@ internal fun hourlyStrip(
                 hourlyAmountLabel(amount, wetCondition = hour.weatherCode.isWetConditionCode())
             },
             wet = if (current != null) current.rain == RainNow.RAINING else amount != null && amount > 0.0,
+            windLabel = windLabel(snapshot.current.windSpeedKmh?.takeIf { isNow } ?: hour.windSpeedKmh),
+            strongWind = isStrongWind(snapshot.current.windSpeedKmh?.takeIf { isNow } ?: hour.windSpeedKmh),
         )
     }
     val observedAt = observed?.observedAtMillis?.takeIf { hours.firstOrNull()?.time == currentHourKey }

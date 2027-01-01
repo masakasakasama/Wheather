@@ -39,6 +39,7 @@ internal fun OpenMeteoResponse.toSnapshot(location: WeatherLocation): WeatherSna
             humidityPercent = hourly?.humidity?.getOrNull(index),
             windSpeedKmh = hourly?.windSpeed?.getOrNull(index),
             windDirectionDeg = hourly?.windDirection?.getOrNull(index),
+            windGustsKmh = hourly?.windGusts?.getOrNull(index),
         )
     }
     val dailyItems = daily?.time.orEmpty().mapIndexed { index, date ->
@@ -52,6 +53,8 @@ internal fun OpenMeteoResponse.toSnapshot(location: WeatherLocation): WeatherSna
             uvIndexMax = daily?.uvIndexMax?.getOrNull(index),
             sunrise = daily?.sunrise?.getOrNull(index),
             sunset = daily?.sunset?.getOrNull(index),
+            windSpeedMaxKmh = daily?.windSpeedMax?.getOrNull(index),
+            windGustsMaxKmh = daily?.windGustsMax?.getOrNull(index),
         )
     }
     return WeatherSnapshot(
@@ -68,6 +71,7 @@ internal fun OpenMeteoResponse.toSnapshot(location: WeatherLocation): WeatherSna
             pressureHpa = current?.pressure,
             time = current?.time,
             modelTemperatureC = current?.temperature,
+            windGustsKmh = current?.windGusts,
         ),
         minutely15 = minutelyItems.toPeriodStart(),
         hourly = hourlyItems.toPeriodStart(),

@@ -90,6 +90,19 @@ internal fun formatNumber(value: Double): String = if (abs(value - value.roundTo
     String.format(Locale.US, "%.1f", value)
 }
 
+/** The data is in km/h; wind is shown in whole m/s. */
+internal fun windLabel(kmh: Double?): String =
+    kmh?.takeIf { it.isFinite() && it >= 0 }?.let { "${(it / 3.6).roundToInt()}m/s" } ?: "--"
+
+/** 10 m/s and up is highlighted: umbrellas become hard to hold. */
+internal fun isStrongWind(kmh: Double?): Boolean = kmh != null && (kmh / 3.6).roundToInt() >= 10
+
+/** "最大6m/s・突風14m/s"; the gust part is left out when unknown. */
+internal fun dayWindLabel(speedKmh: Double?, gustKmh: Double?): String = listOfNotNull(
+    "最大${windLabel(speedKmh)}",
+    gustKmh?.let { "突風${windLabel(it)}" },
+).joinToString("・")
+
 internal fun Double?.mmText(): String = this?.let { "${formatNumber(it)}mm" } ?: "--mm"
 
 /** [wetCondition]: the column shows a wet icon, so a zero amount reads as a trace. */

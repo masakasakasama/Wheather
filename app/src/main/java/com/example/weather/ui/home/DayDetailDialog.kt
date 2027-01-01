@@ -48,6 +48,7 @@ internal fun DayDetailDialog(
                 Text("最高 $high / 最低 $low")
                 val probability = day.maxPrecipitationProbability?.let { "$it%" } ?: "--"
                 Text("降水確率 $probability / 雨量 ${day.precipitationSumMm.mmText()}")
+                Text("風 ${dayWindLabel(day.windSpeedMaxKmh, day.windGustsMaxKmh)}")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },

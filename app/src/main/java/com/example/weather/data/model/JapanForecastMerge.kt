@@ -44,6 +44,7 @@ private fun CurrentWeather.filledFrom(other: CurrentWeather) = copy(
     pressureHpa = pressureHpa ?: other.pressureHpa,
     time = time ?: other.time,
     modelTemperatureC = modelTemperatureC ?: other.modelTemperatureC,
+    windGustsKmh = windGustsKmh ?: other.windGustsKmh,
 )
 
 private fun HourlyWeather.filledFrom(other: HourlyWeather) = copy(
@@ -54,6 +55,7 @@ private fun HourlyWeather.filledFrom(other: HourlyWeather) = copy(
     humidityPercent = humidityPercent ?: other.humidityPercent,
     windSpeedKmh = windSpeedKmh ?: other.windSpeedKmh,
     windDirectionDeg = windDirectionDeg ?: other.windDirectionDeg,
+    windGustsKmh = windGustsKmh ?: other.windGustsKmh,
 )
 
 private fun DailyWeather.filledFrom(other: DailyWeather) = copy(
@@ -65,4 +67,6 @@ private fun DailyWeather.filledFrom(other: DailyWeather) = copy(
     uvIndexMax = uvIndexMax ?: other.uvIndexMax,
     sunrise = sunrise ?: other.sunrise,
     sunset = sunset ?: other.sunset,
+    windSpeedMaxKmh = windSpeedMaxKmh ?: other.windSpeedMaxKmh,
+    windGustsMaxKmh = windGustsMaxKmh ?: other.windGustsMaxKmh,
 )
