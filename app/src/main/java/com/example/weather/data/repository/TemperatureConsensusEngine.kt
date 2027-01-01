@@ -13,6 +13,7 @@ import com.example.weather.data.model.TemperatureObservation
 import com.example.weather.data.model.WeatherSnapshot
 import com.example.weather.data.model.forecastAreaKey
 import com.example.weather.data.model.zoneOrTokyo
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
@@ -117,7 +118,7 @@ class TemperatureConsensusEngine(
         hours: List<HourlyWeather>,
         context: ConsensusContext,
     ): List<DailyWeather> {
-        val today = LocalDate.now(context.zone).toString()
+        val today = Instant.ofEpochMilli(context.nowMillis).atZone(context.zone).toLocalDate().toString()
         return days.map { day ->
             val dayHours = hours.filter { it.time.take(10) == day.date }
             if (dayHours.isEmpty()) return@map day
